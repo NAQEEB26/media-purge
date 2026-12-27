@@ -34,6 +34,7 @@ jobs:
           find admin includes scanner languages -type f -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l media-purge.php
           php -l scripts/smoke-media.php
+          php -l scripts/smoke-compatibility.php
       - name: JavaScript syntax check
         run: node --check assets/js/admin.js
       - name: Build test ZIP

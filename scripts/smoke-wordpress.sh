@@ -41,4 +41,17 @@ wp eval 'global $wpdb; if ( false !== get_option("wpmp_settings") || $wpdb->get_
 wp plugin install "$root/media-purge.zip" --activate
 wp eval 'if ( ! is_object(wpmp_fs()) || ! get_option("wpmp_db_version") ) { throw new RuntimeException("Fresh install failed"); }'
 wp eval-file "$root/scripts/smoke-media.php"
+
+# Run the existing free scanners with real, pinned, currently published
+# integration plugins installed. Network is enabled only to download them.
+wp config set WP_MEMORY_LIMIT 512M
+wp config set WP_MAX_MEMORY_LIMIT 512M
+wp config set WP_HTTP_BLOCK_EXTERNAL false --raw
+wp plugin install elementor --version=4.4.4
+wp plugin install woocommerce --version=11.4.1
+wp plugin install advanced-custom-fields --version=6.8.13.1
+wp config set WP_HTTP_BLOCK_EXTERNAL true --raw
+wp plugin activate elementor woocommerce advanced-custom-fields
+wp plugin list --fields=name,version,status
+wp eval-file "$root/scripts/smoke-compatibility.php"
 printf 'Disposable WordPress smoke tests passed.\n'
