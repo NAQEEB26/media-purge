@@ -31,7 +31,10 @@ wp plugin activate media-purge
 test "$(wp option get wpmp_settings)" = "$before"
 
 # Uninstall must clean plugin data even without Freemius opt-in/network access.
-wp plugin uninstall media-purge --deactivate
+wp plugin deactivate media-purge
+if wp plugin is-active media-purge; then echo 'Plugin still active'; exit 1; fi
+wp eval 'require_once ABSPATH . "wp-admin/includes/plugin.php"; $file = "media-purge/media-purge.php"; $hooks = (array) get_option("uninstall_plugins"); echo "Registered uninstall callback: " . wp_json_encode($hooks[$file] ?? null) . PHP_EOL; uninstall_plugin($file); echo "Core uninstall returned" . PHP_EOL;' --context=admin
+wp plugin delete media-purge
 wp eval 'global $wpdb; if ( false !== get_option("wpmp_settings") || $wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $wpdb->esc_like($wpdb->prefix . "wpmp_scan_results"))) ) { throw new RuntimeException("Uninstall cleanup did not run"); }'
 
 # Fresh installation should recreate the plugin data and load the same SDK.
