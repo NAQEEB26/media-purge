@@ -79,45 +79,15 @@ function wpmp_uninstall_cleanup() {
 	WPMP_Uninstaller::uninstall();
 }
 
-/**
- * Preserve the SDK's uninstall lifecycle when available, while ensuring
- * local cleanup does not depend on an account, connectivity or WP-CLI user.
- */
-function wpmp_handle_uninstall() {
-	require_once ABSPATH . 'wp-admin/includes/plugin.php';
-	$fs = wpmp_fs();
-
-	// Never remove shared data if the other edition is still active.
-	if ( $fs && ( is_plugin_active( $fs->get_plugin_basename() ) ||
-		is_plugin_active( $fs->premium_plugin_basename() ) ) ) {
-		return;
-	}
-
-	try {
-		if ( $fs && is_callable( array( 'Freemius', '_uninstall_plugin_hook' ) ) ) {
-			Freemius::_uninstall_plugin_hook();
-		}
-	} finally {
-		wpmp_uninstall_cleanup();
-	}
-}
-
-/**
- * Register our native fallback after the SDK registers its own hook.
- */
-function wpmp_register_uninstall_hook() {
-	register_uninstall_hook( __FILE__, 'wpmp_handle_uninstall' );
-}
-
 if ( wpmp_fs() ) {
+	// Keep the existing activation flow and prevent background/CLI requests
+	// from being interrupted by the SDK activation redirect.
+	wpmp_fs()->add_filter( 'redirect_on_activation', '__return_false' );
 	wpmp_fs()->add_action( 'after_uninstall', 'wpmp_uninstall_cleanup' );
 	do_action( 'wpmp_fs_loaded' );
 } else {
-	wpmp_register_uninstall_hook();
+	register_uninstall_hook( __FILE__, 'wpmp_uninstall_cleanup' );
 }
-
-register_activation_hook( __FILE__, 'wpmp_register_uninstall_hook' );
-add_action( 'deactivate_' . plugin_basename( __FILE__ ), 'wpmp_register_uninstall_hook', 999 );
 
 /**
  * Plugin global constants.
