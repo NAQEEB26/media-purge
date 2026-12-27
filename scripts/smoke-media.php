@@ -91,6 +91,7 @@ wpmp_ci_rest( 'POST', '/media/whitelist', array( $protected ) );
 $block_trash = static function( $result, $post ) use ( $blocked ) {
 	return (int) $post->ID === $blocked ? false : $result;
 };
+$storage_before_trash = wpmp_ci_rest( 'GET', '/storage/stats' )->get_data();
 add_filter( 'pre_trash_post', $block_trash, 10, 2 );
 $trashed = wpmp_ci_rest( 'POST', '/media/trash', array( $used, $unused, $protected, $blocked ) );
 remove_filter( 'pre_trash_post', $block_trash, 10 );
@@ -99,6 +100,10 @@ wpmp_ci_assert( $trashed->get_data()['trashed_ids'] === array( $unused ) && $tra
 wpmp_ci_assert( $trashed->get_status() === 200 && $trashed->get_data()['trashed'] === 1, 'Trash selection or protection failed' );
 wpmp_ci_assert( get_post_status( $used ) !== 'trash' && get_post_status( $protected ) !== 'trash', 'Protected media moved to trash' );
 wpmp_ci_assert( get_post_status( $unused ) === 'trash' && is_file( $file ), 'Trash was not reversible' );
+$storage_after_trash = wpmp_ci_rest( 'GET', '/storage/stats' )->get_data();
+wpmp_ci_assert( $storage_after_trash['total_size'] === $storage_before_trash['total_size'], 'Trash incorrectly reduced recorded storage' );
+wpmp_ci_assert( array_sum( array_column( $storage_after_trash['by_type'], 'size' ) ) === $storage_after_trash['total_size'], 'Storage breakdown excludes files still on disk' );
+wpmp_ci_assert( $storage_after_trash['unused_count'] === $storage_before_trash['unused_count'] - 1, 'Trashed file remains a review candidate' );
 WPMP_Scanner::run();
 wpmp_ci_assert( $status( $unused ) === 'trashed', 'Rescan erased the recovery ledger' );
 wpmp_ci_assert( (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE attachment_id = %d AND status = 'whitelisted'", $protected ) ) === 1, 'Rescan duplicated whitelist rows' );

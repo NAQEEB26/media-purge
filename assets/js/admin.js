@@ -267,8 +267,8 @@
         var barPct = (size / maxSize * 100).toFixed(1);
         var barColor = used ? 'var(--wpmp-green)' : 'var(--wpmp-red)';
         var tagHtml = used
-          ? '<span class="wpmp-tag-used" style="font-size:10px">in use</span>'
-          : '<span class="wpmp-tag-unused" style="font-size:10px">unused</span>';
+          ? '<span class="wpmp-tag-used" style="font-size:10px">' + wpmp.esc(s.largestProtected || 'Detected or protected') + '</span>'
+          : '<span class="wpmp-tag-unused" style="font-size:10px">' + wpmp.esc(s.largestCandidate || 'No reference found') + '</span>';
         html += '<div class="wpmp-largest-item' + (i < files.length - 1 ? '' : ' last') + '">' +
           '<span class="wpmp-largest-rank">' + (i + 1) + '</span>' +
           '<div class="wpmp-largest-info">' +
@@ -318,9 +318,9 @@
           /* Stat cards row */
           '<div class="wpmp-stat-cards">' +
           wpmp.buildStatCard(s.totalMedia || 'Total Files', totalCount, s.mediaItems || 'in media library', 'blue', icons.image) +
-          wpmp.buildStatCard(s.unusedFiles || 'Unused Files', unusedCount, unusedSize > 0 ? wpmp.formatBytes(unusedSize) + ' wasted' : '', 'red', icons.xCircle) +
-          wpmp.buildStatCard(s.storageUsed || 'Storage Used', wpmp.formatBytes(totalSize), '', 'blue', icons.cloud) +
-          wpmp.buildStatCard(s.potentialSavings || 'Potential Savings', '~' + wpmp.formatBytes(unusedSize), 'by cleaning unused', 'green', icons.receipt) +
+          wpmp.buildStatCard(s.unusedFiles || 'Review Candidates', unusedCount, wpmp.formatBytes(unusedSize) + ' ' + (s.candidateStorage || 'candidate storage'), 'red', icons.xCircle) +
+          wpmp.buildStatCard(s.recordedMediaSize || 'Recorded Media Size', wpmp.formatBytes(totalSize), s.storageBasis || 'Attachment file sizes, including trash', 'blue', icons.cloud) +
+          wpmp.buildStatCard(s.potentialSavings || 'Potential Savings', '~' + wpmp.formatBytes(unusedSize), s.savingsCondition || 'If eligible candidates are permanently deleted', 'green', icons.receipt) +
           '</div>' +
 
           /* Storage Breakdown + Quick Actions row */
@@ -532,9 +532,9 @@
         '</div>' +
         '<div class="wpmp-prescan wpmp-prescan-clean">' +
         '<div class="wpmp-prescan-icon wpmp-prescan-icon-clean">' + icons.checkCircle + '</div>' +
-        '<h2>' + wpmp.esc(s.scanCleanTitle || 'No Unused Files Found') + '</h2>' +
+        '<h2>' + wpmp.esc(s.scanCleanTitle || 'No Review Candidates Found') + '</h2>' +
         (lastRunDate ? '<p class="wpmp-scan-date-note">' + wpmp.esc((s.lastScan || 'Last scan:') + ' ') + '<strong>' + wpmp.esc(lastRunDate) + '</strong></p>' : '') +
-        '<p>' + wpmp.esc(s.scanCleanDesc || 'The scanner completed and found no unused files in your media library. Your site looks clean!') + '</p>' +
+        '<p>' + wpmp.esc(s.scanCleanDesc || 'The scanner completed and found no candidate files under the configured checks.') + '</p>' +
         ((!scanStatus || !scanStatus.coverage || scanStatus.coverage.skip_recent) ? '<div class="wpmp-prescan-notice">' +
         icon('clock', 14) + ' <span>' + wpmp.esc(protectedMsg) + '</span>' +
         '</div>' : '') +
@@ -946,12 +946,13 @@
 
           /* Storage Overview (full-width) */
           '<div class="wpmp-card wpmp-fade-up" style="padding:24px;margin-bottom:16px">' +
-          '<h3 style="font-size:14px;font-weight:700;color:var(--wpmp-navy);margin:0 0 20px">' + wpmp.esc(s.storageOverview || 'Storage Overview') + '</h3>' +
+          '<h3 style="font-size:14px;font-weight:700;color:var(--wpmp-navy);margin:0 0 8px">' + wpmp.esc(s.storageOverview || 'Storage Overview') + '</h3>' +
+          '<p style="font-size:12px;color:var(--wpmp-gray5);margin:0 0 20px">' + wpmp.esc(s.storageEstimateNote || 'Recorded attachment file sizes, including recoverable trash. This is not a full disk audit; shared file paths can be counted more than once.') + '</p>' +
           (totalSize > 0 ? wpmp.buildStorageRing(byType, totalSize) : '<p style="color:var(--wpmp-gray5);font-size:13px">No data yet. Run a scan first.</p>') +
           (totalSize > 0 ?
             '<div style="margin-top:20px;padding:12px 16px;background:var(--wpmp-sky);border-radius:10px;border:1px solid var(--wpmp-sky-mid)">' +
             '<div style="display:flex;justify-content:space-between;align-items:center">' +
-            '<span style="font-size:12px;color:var(--wpmp-blue);font-weight:600">' + wpmp.esc(s.unusedFilesSpace || 'Unused files space') + '</span>' +
+            '<span style="font-size:12px;color:var(--wpmp-blue);font-weight:600">' + wpmp.esc(s.unusedFilesSpace || 'Candidate storage') + '</span>' +
             '<span style="font-family:var(--wpmp-mono);font-size:13px;color:var(--wpmp-red);font-weight:700">' + wpmp.formatBytes(unusedSize) + '</span>' +
             '</div>' +
             '<div style="height:5px;background:var(--wpmp-sky-mid);border-radius:99px;margin-top:8px;overflow:hidden">' +
@@ -1589,7 +1590,7 @@
             '<p class="wpmp-wizard-desc">' + wpmp.esc(s.wizardWelcomeDesc || 'Let\'s take 30 seconds to set up 2 key preferences for your site.') + '</p>' +
             '<div class="wpmp-wizard-features">' +
             '<div class="wpmp-wizard-feature">' + icon('checkCircle', 16) + '<span>' + wpmp.esc(s.wizardFeature1 || 'Scans posts, pages, widgets & page builders') + '</span></div>' +
-            '<div class="wpmp-wizard-feature">' + icon('checkCircle', 16) + '<span>' + wpmp.esc(s.wizardFeature2 || 'Nothing is deleted until you confirm') + '</span></div>' +
+            '<div class="wpmp-wizard-feature">' + icon('checkCircle', 16) + '<span>' + wpmp.esc(s.wizardFeature2 || 'Scanning does not remove files') + '</span></div>' +
             '<div class="wpmp-wizard-feature">' + icon('checkCircle', 16) + '<span>' + wpmp.esc(s.wizardFeature3 || 'All trashed files are recoverable for 30 days') + '</span></div>' +
             '</div>';
         } else if (wizardStep === 2) {

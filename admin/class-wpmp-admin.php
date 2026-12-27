@@ -245,7 +245,14 @@ class WPMP_Admin {
 					/* New v1.3 strings */
 					'quickActions'            => __( 'Quick Actions', 'media-purge' ),
 					'lastScanLabel'           => __( 'Last Scan', 'media-purge' ),
-					'unusedFiles'             => __( 'Unused Files', 'media-purge' ),
+					'unusedFiles'             => __( 'Review Candidates', 'media-purge' ),
+					'candidateStorage'        => __( 'candidate storage', 'media-purge' ),
+					'recordedMediaSize'       => __( 'Recorded Media Size', 'media-purge' ),
+					'storageBasis'            => __( 'Attachment file sizes, including trash', 'media-purge' ),
+					'savingsCondition'        => __( 'If eligible candidates are permanently deleted', 'media-purge' ),
+					'storageEstimateNote'     => __( 'Recorded attachment file sizes, including recoverable trash. This is not a full disk audit; shared file paths can be counted more than once.', 'media-purge' ),
+					'largestProtected'        => __( 'Detected or protected', 'media-purge' ),
+					'largestCandidate'        => __( 'No reference found', 'media-purge' ),
 					'startFullScan'           => __( 'Start Full Scan', 'media-purge' ),
 					'mediaItems'              => __( 'media items', 'media-purge' ),
 					'scanSources'             => __( 'Scan Sources', 'media-purge' ),
@@ -286,7 +293,7 @@ class WPMP_Admin {
 					'folderOrganizer'         => __( 'Folder Organizer', 'media-purge' ),
 					'foldersDesc'             => __( 'Organize your media into virtual folders', 'media-purge' ),
 					'storageOverview'         => __( 'Storage Overview', 'media-purge' ),
-				'unusedFilesSpace'        => __( 'Unused files space', 'media-purge' ),
+				'unusedFilesSpace'        => __( 'Candidate storage', 'media-purge' ),
 				'largestFiles'            => __( 'Largest Files', 'media-purge' ),
 				'viewStorageDetails'      => __( 'View Storage Details', 'media-purge' ),
 
@@ -299,7 +306,7 @@ class WPMP_Admin {
 					'wizardWelcomeTitle'      => __( 'Welcome to MediaPurge!', 'media-purge' ),
 					'wizardWelcomeDesc'       => __( 'Let\'s take 30 seconds to set up 2 key preferences for your site.', 'media-purge' ),
 					'wizardFeature1'          => __( 'Scans posts, pages, widgets & page builders', 'media-purge' ),
-					'wizardFeature2'          => __( 'Nothing is deleted until you confirm', 'media-purge' ),
+					'wizardFeature2'          => __( 'Scanning does not remove files', 'media-purge' ),
 					'wizardFeature3'          => __( 'Restore trashed files before automatic or manual permanent deletion', 'media-purge' ),
 					'wizardStep2Title'        => __( 'Protect Recent Uploads', 'media-purge' ),
 					'wizardStep2Desc'         => __( 'How many days after upload should a file be protected from being flagged as unused?', 'media-purge' ),
@@ -318,7 +325,7 @@ class WPMP_Admin {
 					'emptyTrash'              => __( 'Empty Trash', 'media-purge' ),
 					'restore'                 => __( 'Restore', 'media-purge' ),
 					/* Scanner: scan-ran-but-clean state */
-					'scanCleanTitle'          => __( 'No Unused Files Found', 'media-purge' ),
+					'scanCleanTitle'          => __( 'No Review Candidates Found', 'media-purge' ),
 					'scanCleanDesc'           => __( 'The scanner completed and found no candidate files under the configured checks.', 'media-purge' ),
 					/* translators: %d: number of days files are protected after upload */
 					'scanCleanProtected'      => __( 'Files uploaded within the last %d days are protected from being flagged. On a new site or after recent content imports, this is why results may appear empty.', 'media-purge' ),

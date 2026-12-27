@@ -1017,7 +1017,8 @@ class WPMP_REST_API {
 			);
 		}
 
-		// Storage breakdown by mime type group.
+		// Recorded file sizes remain on disk while attachments are in recoverable trash.
+		// Keep the same population in totals and the type breakdown.
 		$type_rows = $wpdb->get_results(
 			"SELECT
 				CASE
@@ -1030,7 +1031,6 @@ class WPMP_REST_API {
 				COUNT(*) AS cnt,
 				COALESCE(SUM(file_size), 0) AS total_size
 			 FROM {$table}
-			 WHERE status != 'trashed'
 			 GROUP BY type_group",
 			ARRAY_A
 		);
@@ -1290,7 +1290,7 @@ class WPMP_REST_API {
 			'label'  => 'PHP Execution Time',
 			'status' => function_exists( 'set_time_limit' ) ? 'ok' : 'warning',
 			'note'   => function_exists( 'set_time_limit' )
-				? 'Execution time can be extended. Large media libraries will scan without timing out.'
+				? 'PHP execution time can be extended. Hosting limits can still interrupt large scans.'
 				: 'set_time_limit() is disabled on your server. Large scans may time out. Contact your hosting provider.',
 		);
 
