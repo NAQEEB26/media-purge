@@ -20,6 +20,65 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
+ * Initialize the Freemius SDK for optional connection and future licensing.
+ * Keep the free cleanup functionality independent of Freemius availability.
+ *
+ * @return Freemius|null
+ */
+if ( ! function_exists( 'wpmp_fs' ) ) {
+	function wpmp_fs() {
+		global $wpmp_fs;
+
+		if ( ! isset( $wpmp_fs ) ) {
+			$autoload = __DIR__ . '/vendor/autoload.php';
+			if ( ! is_readable( $autoload ) ) {
+				// A source checkout without Composer dependencies can still run.
+				return null;
+			}
+
+			require_once $autoload;
+
+			if ( ! function_exists( 'fs_dynamic_init' ) ) {
+				return null;
+			}
+
+			$wpmp_fs = fs_dynamic_init( array(
+				'id'                => '51336',
+				'slug'              => 'media-purge',
+				'type'              => 'plugin',
+				'public_key'        => 'pk_9ab5cb79b78709ff0552d7a6e5fa3',
+				'is_premium'        => false,
+				'has_addons'        => false,
+				'has_paid_plans'    => false,
+				'is_org_compliant'  => true,
+				'menu'              => array(
+					'slug'    => 'media-purge',
+					'account' => false,
+					'contact' => false,
+					'support' => false,
+					'parent'  => array( 'slug' => 'upload.php' ),
+				),
+			) );
+		}
+
+		return $wpmp_fs;
+	}
+}
+
+// Register the cleanup with Freemius; preserve it for source installs too.
+function wpmp_uninstall_cleanup() {
+	require_once __DIR__ . '/includes/class-wpmp-uninstaller.php';
+	WPMP_Uninstaller::uninstall();
+}
+
+if ( wpmp_fs() ) {
+	wpmp_fs()->add_action( 'after_uninstall', 'wpmp_uninstall_cleanup' );
+	do_action( 'wpmp_fs_loaded' );
+} else {
+	register_uninstall_hook( __FILE__, 'wpmp_uninstall_cleanup' );
+}
+
+/**
  * Plugin global constants.
  * Use these throughout the plugin for consistency.
  */

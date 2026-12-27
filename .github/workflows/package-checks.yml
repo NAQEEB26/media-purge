@@ -1,0 +1,39 @@
+name: Plugin package checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feat/freemius-foundation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Validate dependency manifest
+        run: composer validate --no-check-lock
+      - name: PHP syntax check
+        run: |
+          find admin includes scanner languages -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          php -l media-purge.php
+      - name: Build test ZIP
+        run: bash scripts/build-plugin.sh
+      - name: Validate package
+        run: |
+          unzip -t media-purge.zip
+          unzip -Z1 media-purge.zip | grep -Fx 'media-purge/vendor/freemius/wordpress-sdk/start.php'
+          unzip -Z1 media-purge.zip | grep -Fx 'media-purge/vendor/autoload.php'
+          unzip -Z1 media-purge.zip | grep -Fx 'media-purge/includes/class-wpmp-uninstaller.php'
+          if unzip -Z1 media-purge.zip | grep -Fx 'media-purge/uninstall.php'; then exit 1; fi
+      - name: Preserve test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-purge-test-package
+          path: media-purge.zip
+          if-no-files-found: error

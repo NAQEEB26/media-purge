@@ -96,6 +96,9 @@ For builders or plugins the scanner does not read, use the **Whitelist** and ver
 * [How to find and remove duplicate images in WordPress](https://getmediapurge.com/find-duplicate-images-in-wordpress/)
 * [Media Cleaner alternative](https://getmediapurge.com/media-cleaner-alternative/)
 
+= Optional external service: Freemius =
+Media Purge includes the Freemius WordPress SDK as the foundation for optional usage analytics and future licensing. The free cleanup tools work without an account. When the SDK offers to connect, you can skip it; scanning, review, trash, restore, duplicate viewing and CSV export remain available without opting in. If you consent, the information described on the consent screen may be shared with Freemius (e.g. site and account details, the plugin version and environment information) for usage analytics and product administration. Media Purge does not send media files or scan results to Freemius. See [Freemius Privacy Policy](https://freemius.com/privacy/) and [Freemius Terms](https://freemius.com/terms/).
+
 == Installation ==
 
 1. In your WordPress admin, go to **Plugins -> Add New**, search for "Media Purge", then click **Install Now** and **Activate**. Or upload the `media-purge` folder to `/wp-content/plugins/` and activate it from the **Plugins** menu.
