@@ -55,7 +55,7 @@ class WPMP_REST_API {
 
 		register_rest_route(
 			WPMP_REST_NAMESPACE,
-			'/media/unused',
+			'/media/(?P<status>unused|used)',
 			array(
 				'methods'             => 'GET',
 				'callback'            => array( $this, 'get_unused_media' ),
@@ -518,8 +518,9 @@ class WPMP_REST_API {
 
 		// Build a fully parameterised query using wpdb::prepare().
 		// All LIKE patterns come from a hardcoded allowlist — never from user input.
-		$where_sql = "WHERE status = 'unused'";
-		$args      = array();
+		$status    = 'used' === $request->get_param( 'status' ) ? 'used' : 'unused';
+		$where_sql = 'WHERE status = %s';
+		$args      = array( $status );
 
 		if ( $type ) {
 			if ( 'image' === $type ) {
@@ -560,7 +561,7 @@ class WPMP_REST_API {
 		$args[]  = $per_page;
 		$args[]  = $offset;
 		$results = $wpdb->get_results(
-			$wpdb->prepare( "SELECT * FROM {$table} {$where_sql} ORDER BY file_size DESC LIMIT %d OFFSET %d", $args ),
+			$wpdb->prepare( "SELECT * FROM {$table} {$where_sql} ORDER BY file_size DESC, attachment_id DESC LIMIT %d OFFSET %d", $args ),
 			ARRAY_A
 		);
 
@@ -611,7 +612,7 @@ class WPMP_REST_API {
 
 		$results = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT r.* FROM {$table} r INNER JOIN {$wpdb->posts} p ON p.ID = r.attachment_id WHERE r.status = 'trashed' AND p.post_type = 'attachment' AND p.post_status = 'trash' ORDER BY r.trashed_date DESC LIMIT %d OFFSET %d",
+				"SELECT r.* FROM {$table} r INNER JOIN {$wpdb->posts} p ON p.ID = r.attachment_id WHERE r.status = 'trashed' AND p.post_type = 'attachment' AND p.post_status = 'trash' ORDER BY r.trashed_date DESC, r.attachment_id DESC LIMIT %d OFFSET %d",
 				$per_page,
 				$offset
 			),
@@ -980,6 +981,7 @@ class WPMP_REST_API {
 			array(
 				'success'     => $whitelisted > 0,
 				'whitelisted' => $whitelisted,
+				'skipped'     => count( $ids ) - $whitelisted,
 				'message'     => sprintf(
 				 /* translators: %d: number of files */
 					__( '%d file(s) whitelisted.', 'media-purge' ),
@@ -1118,7 +1120,7 @@ class WPMP_REST_API {
 			if ( 'recent_upload_days' === $key ) {
 				$update[ $key ] = min( 90, max( 0, absint( $params[ $key ] ) ) );
 			} elseif ( 'trash_retention_days' === $key ) {
-				$update[ $key ] = min( 365, max( 7, absint( $params[ $key ] ) ) );
+				$update[ $key ] = 0 === (int) $params[ $key ] ? 0 : min( 364, max( 7, absint( $params[ $key ] ) ) );
 			} elseif ( 'batch_size' === $key ) {
 				$update[ $key ] = min( 500, max( 50, absint( $params[ $key ] ) ) );
 			} elseif ( 'scan_woocommerce' === $key || 'skip_recent' === $key || 'wizard_seen' === $key ) {
@@ -1340,7 +1342,7 @@ class WPMP_REST_API {
 			'label'  => 'WooCommerce',
 			'status' => $woo_active ? 'ok' : 'info',
 			'note'   => $woo_active
-				? 'WooCommerce detected — product gallery images will be scanned.'
+				? ( WPMP_Settings::get( 'scan_woocommerce', true ) ? 'WooCommerce detected — product gallery scanning is enabled.' : 'WooCommerce detected — product gallery scanning is disabled.' )
 				: 'WooCommerce not active. Product gallery scanning is not needed.',
 		);
 

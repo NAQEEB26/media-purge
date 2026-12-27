@@ -1,13 +1,13 @@
 # Media Purge
 
 <p>
-  <a href="https://wordpress.org/plugins/media-purge/"><img src="assets/badges/version.svg" alt="version 1.4.8"></a>
+  <a href="https://wordpress.org/plugins/media-purge/"><img src="assets/badges/version.svg" alt="version 1.5.0"></a>
   <a href="https://www.gnu.org/licenses/gpl-2.0.html"><img src="assets/badges/license.svg" alt="license GPL v2"></a>
   <a href="https://www.php.net/"><img src="assets/badges/php.svg" alt="PHP 7.4+"></a>
   <a href="https://wordpress.org/"><img src="assets/badges/wordpress.svg" alt="WordPress 5.8+"></a>
 </p>
 
-**Find unused media, see where each file is used, and clean up safely** — with recoverable trash, not permanent deletes.
+**Review unused-media candidates, detected references and exact duplicates** — move reviewed candidates to recoverable trash before permanent deletion.
 
 | | |
 |---|---|
@@ -20,15 +20,15 @@
 
 ## Features
 
-- **Smart unused media scanner** — post content, post meta, widgets, Customizer, WooCommerce, Elementor, Divi, WPBakery, Beaver Builder, and Gutenberg
-- **“Used in” display** — see the post and context before you trash anything
-- **Safe trash & recovery** — configurable retention (default 30 days), restore anytime
+- **Unused-media candidate scanner** — supported post content, metadata, widgets, Customizer, WooCommerce, Elementor, recognized Divi/WPBakery/Beaver Builder references, and Gutenberg
+- **Detected usage / protection view** — read-only reference and protection details, post edit links where available, original previews and scan coverage
+- **Trash & recovery** — configurable Media Purge retention (default 30 days), restore before plugin or WordPress expiry
 - **Storage analytics** — breakdown by file type and potential savings
-- **Duplicate detection** — MD5 grouping (view today; merge planned)
+- **Duplicate detection** — read-only grouping of matching MD5 hashes; matching is not proof of safe removal
 - **CSV export, type filters, whitelist, bulk actions**
 - **System status** — REST health, database tables, cron, environment checks
 
-Core scan → review → trash → restore is **free**, with no artificial scan limits.
+Core scan → review → trash → restore and existing integrations are **free**, with no artificial scan limits. Review coverage, keep uncertain files and back up before cleanup. The optional professional edition is a separate future product; no premium code or paid plans are enabled.
 
 ---
 
@@ -90,6 +90,8 @@ bash scripts/build-plugin.sh
 
 The package includes the generated `vendor/` directory, but not maintainer tooling. The Freemius SDK carries its own GPL-3.0-only license; Media Purge's own source remains GPL-2.0-or-later.
 
+Release gate: review the package-checks CI workflow, test the exact installable package on staging (including upgrade, scan coverage, protected/used view, CSV, duplicates, trash/rescan/restore, retention settings, and optional consent/skip), and verify the WordPress.org readme, privacy disclosure and version. Do not deploy until these checks pass.
+
 Before any paid code is distributed, switch release packaging to the Freemius-generated free ZIP and verify that premium code is absent from WordPress.org distributions. The current SVN deploy job refuses to ship a build marked premium or with paid plans enabled. Do not publish an unprocessed premium source ZIP. Test activation, consent and skip, upgrades from 1.4.8, scan/trash/restore, deactivation and uninstall, and license transitions on disposable sites before release.
 
 ## Contributing
@@ -123,7 +125,7 @@ For live-site support, use the [WordPress.org support forum](https://wordpress.o
 
 See [readme.txt](readme.txt) for the full WordPress.org changelog.
 
-**Current stable: 1.4.8**
+**Release candidate: 1.5.0** (public stable remains 1.4.8 until the release is published.)
 
 ---
 

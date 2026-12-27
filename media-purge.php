@@ -2,15 +2,15 @@
 /**
  * Plugin Name: Media Purge
  * Plugin URI:  https://getmediapurge.com/
- * Description: Find and safely remove unused media, detect duplicates, and reclaim disk space — free to use, with advanced features planned.
- * Version:     1.4.8
+ * Description: Find unused media candidates, review detected usage, recover trashed files and view matching duplicates — free to use.
+ * Version:     1.5.0
  * Author:      Naqeeb Ul Rehman
  * Author URI:  https://profiles.wordpress.org/naqeeb026/
  * License:     GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: media-purge
  * Domain Path: /languages
- * Tested up to:     7.1
+ * Tested up to:     7.2
  * Requires at least: 5.8
  * Requires PHP: 7.4
  *
@@ -93,7 +93,7 @@ if ( wpmp_fs() ) {
  * Plugin global constants.
  * Use these throughout the plugin for consistency.
  */
-define( 'WPMP_VERSION', '1.4.8' );
+define( 'WPMP_VERSION', '1.5.0' );
 define( 'WPMP_PLUGIN_FILE', __FILE__ );
 define( 'WPMP_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
 define( 'WPMP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );

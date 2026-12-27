@@ -78,6 +78,9 @@ $whitelist = wpmp_ci_rest( 'POST', '/media/whitelist', array( $protected ) );
 wpmp_ci_assert( $whitelist->get_status() === 200 && $status( $protected ) === 'whitelisted', 'Whitelist failed' );
 $coverage = wpmp_ci_rest( 'GET', '/scan/status' )->get_data()['coverage'];
 wpmp_ci_assert( $coverage['skip_recent'] === false && is_array( $coverage['builders'] ), 'Scan coverage does not reflect configuration' );
+$used_items = wpmp_ci_rest( 'GET', '/media/used' )->get_data()['items'];
+$used_details = array_values( array_filter( $used_items, static function( $item ) use ( $used ) { return (int) $item['attachment_id'] === $used; } ) );
+wpmp_ci_assert( count( $used_details ) === 1 && ! empty( $used_details[0]['used_in_data'] ), 'Used attachment details are missing' );
 $unused_items = wpmp_ci_rest( 'GET', '/media/unused' )->get_data()['items'];
 $preview_items = array_values( array_filter( $unused_items, static function( $item ) use ( $unused ) { return (int) $item['attachment_id'] === $unused; } ) );
 wpmp_ci_assert( count( $preview_items ) === 1 && ! empty( $preview_items[0]['preview_url'] ), 'Full-size preview URL missing' );
@@ -121,6 +124,17 @@ $wpdb->update( $table, array( 'trashed_date' => $old ), array( 'attachment_id' =
 wpmp_ci_assert( wpmp_ci_rest( 'POST', '/media/delete', array( $external ) )->get_status() === 409, 'Stale row authorized permanent deletion' );
 WPMP_Cron::purge_old_trash();
 wpmp_ci_assert( get_post( $external ) && get_post_status( $to_delete ) === 'trash', 'Cron deleted restored or recently re-trashed media' );
+// The former UI represented "Never" using 365. Preserve the user's choice.
+WPMP_Settings::update( array( 'trash_retention_days' => 365 ) );
+wpmp_ci_assert( WPMP_Settings::get( 'trash_retention_days' ) === 0, 'Legacy disabled auto-purge choice not preserved' );
+$request = new WP_REST_Request( 'POST', '/wpmp/v1/settings' );
+$request->set_header( 'Content-Type', 'application/json' );
+$request->set_body( wp_json_encode( array( 'trash_retention_days' => 0 ) ) );
+wpmp_ci_assert( rest_do_request( $request )->get_data()['trash_retention_days'] === 0, 'Disabled auto-purge not saved' );
+update_post_meta( $to_delete, '_wp_trash_meta_time', time() - 60 * DAY_IN_SECONDS );
+WPMP_Cron::purge_old_trash();
+wpmp_ci_assert( get_post_status( $to_delete ) === 'trash', 'Disabled auto-purge removed a file' );
+WPMP_Settings::update( array( 'trash_retention_days' => 30 ) );
 $block_delete = static function( $result, $post ) use ( $to_delete ) {
 	return (int) $post->ID === $to_delete ? false : $result;
 };
