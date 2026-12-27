@@ -10,7 +10,7 @@ curl --fail --silent --show-error --location --retry 3 'https://github.com/wp-cl
 printf '%s  %s\n' '9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161' "$wpcli" | sha256sum -c -
 mkdir "$stage/wp"
 wp() { php "$wpcli" --path="$stage/wp" "$@"; }
-wp core download --version=7.2 --quiet
+wp core download --version="${WPMP_TEST_WORDPRESS:-7.2}" --quiet
 wp config create --dbname=wpmp_test --dbuser=wpmp_ci --dbpass=ci-only-password --dbhost=127.0.0.1:3306 --quiet
 wp core install --url=http://media-purge.test --title="Media Purge CI" --admin_user=ci-admin --admin_password="$(openssl rand -hex 16)" --admin_email=ci@example.test --skip-email --quiet
 
@@ -41,6 +41,11 @@ wp eval 'global $wpdb; if ( false !== get_option("wpmp_settings") || $wpdb->get_
 wp plugin install "$root/media-purge.zip" --activate
 wp eval 'if ( ! is_object(wpmp_fs()) || ! get_option("wpmp_db_version") ) { throw new RuntimeException("Fresh install failed"); }'
 wp eval-file "$root/scripts/smoke-media.php"
+wp eval 'printf("Core smoke environment: WordPress %s, PHP %s\n", get_bloginfo("version"), PHP_VERSION);'
+if [[ "${WPMP_TEST_BASIC_ONLY:-0}" == 1 ]]; then
+    printf 'Minimum-version core smoke tests passed.\n'
+    exit 0
+fi
 
 # Run the existing free scanners with real, pinned, currently published
 # integration plugins installed. Network is enabled only to download them.
