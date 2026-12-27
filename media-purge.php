@@ -2,15 +2,15 @@
 /**
  * Plugin Name: Media Purge
  * Plugin URI:  https://getmediapurge.com/
- * Description: Find and safely remove unused media, detect duplicates, and reclaim disk space — free to use, with advanced features planned.
- * Version:     1.4.8
+ * Description: Find unused media candidates, review detected usage, recover trashed files and view matching duplicates — free to use.
+ * Version:     1.5.0
  * Author:      Naqeeb Ul Rehman
  * Author URI:  https://profiles.wordpress.org/naqeeb026/
  * License:     GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: media-purge
  * Domain Path: /languages
- * Tested up to:     7.1
+ * Tested up to:     7.2
  * Requires at least: 5.8
  * Requires PHP: 7.4
  *
@@ -20,10 +20,80 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
+ * Initialize the Freemius SDK for optional connection and future licensing.
+ * Keep the free cleanup functionality independent of Freemius availability.
+ *
+ * @return Freemius|null
+ */
+if ( ! function_exists( 'wpmp_fs' ) ) {
+	function wpmp_fs() {
+		global $wpmp_fs;
+
+		if ( ! isset( $wpmp_fs ) ) {
+			$autoload = __DIR__ . '/vendor/autoload.php';
+			if ( ! is_readable( $autoload ) ) {
+				// A source checkout without Composer dependencies can still run.
+				return null;
+			}
+
+			require_once $autoload;
+
+			if ( ! function_exists( 'fs_dynamic_init' ) ) {
+				return null;
+			}
+
+			$wpmp_fs = fs_dynamic_init( array(
+				'id'                => '51336',
+				'slug'              => 'media-purge',
+				'type'              => 'plugin',
+				'public_key'        => 'pk_9ab5cb79b78709ff0552d7a6e5fa3',
+				'is_premium'        => false,
+				'has_addons'        => false,
+				'has_paid_plans'    => false,
+				'is_org_compliant'  => true,
+				'menu'              => array(
+					'slug'    => 'media-purge',
+					'account' => false,
+					'contact' => false,
+					'support' => false,
+					'parent'  => array( 'slug' => 'upload.php' ),
+				),
+			) );
+		}
+
+		return $wpmp_fs;
+	}
+}
+
+/**
+ * Idempotent uninstall cleanup; also works when the SDK is offline.
+ */
+function wpmp_uninstall_cleanup() {
+	static $done = false;
+	if ( $done ) {
+		return;
+	}
+
+	$done = true;
+	require_once __DIR__ . '/includes/class-wpmp-uninstaller.php';
+	WPMP_Uninstaller::uninstall();
+}
+
+if ( wpmp_fs() ) {
+	// Keep the existing activation flow and prevent background/CLI requests
+	// from being interrupted by the SDK activation redirect.
+	wpmp_fs()->add_filter( 'redirect_on_activation', '__return_false' );
+	wpmp_fs()->add_action( 'after_uninstall', 'wpmp_uninstall_cleanup' );
+	do_action( 'wpmp_fs_loaded' );
+} else {
+	register_uninstall_hook( __FILE__, 'wpmp_uninstall_cleanup' );
+}
+
+/**
  * Plugin global constants.
  * Use these throughout the plugin for consistency.
  */
-define( 'WPMP_VERSION', '1.4.8' );
+define( 'WPMP_VERSION', '1.5.0' );
 define( 'WPMP_PLUGIN_FILE', __FILE__ );
 define( 'WPMP_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
 define( 'WPMP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );

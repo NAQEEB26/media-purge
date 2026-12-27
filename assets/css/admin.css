@@ -291,11 +291,6 @@
    flex-shrink: 0;
 }
 
-.wpmp-tab .wpmp-tag-pro,
-.wpmp-tab .wpmp-tag-soon {
-   font-size: 9px;
-   padding: 1px 5px;
-}
 
 /* ================================================================
    PAGE CONTENT AREA
@@ -483,48 +478,6 @@
    border-radius: 6px;
    text-transform: uppercase;
    letter-spacing: .5px;
-}
-
-/* Coming Soon badge — teal/cyan to differentiate from Pro purple */
-.wpmp-tag-soon {
-   display: inline-flex;
-   align-items: center;
-   gap: 3px;
-   background: linear-gradient(135deg, #0891B2, #0284C7);
-   color: #fff;
-   font-size: 10px;
-   font-weight: 700;
-   padding: 2px 8px;
-   border-radius: 6px;
-   text-transform: uppercase;
-   letter-spacing: .5px;
-}
-
-/* Coming Soon card — replaces Pro Gate overlay */
-.wpmp-coming-soon-card {
-   display: flex;
-   flex-direction: column;
-   align-items: center;
-   text-align: center;
-   padding: 28px 24px;
-   margin: 14px 0;
-   background: linear-gradient(135deg, #EFF6FF 0%, #F0FDFA 100%);
-   border: 1.5px dashed #BAE6FD;
-   border-radius: 14px;
-}
-
-.wpmp-coming-soon-card h3 {
-   font-size: 15px;
-   font-weight: 700;
-   color: var(--wpmp-navy);
-   margin: 0 0 8px;
-}
-
-.wpmp-coming-soon-card p {
-   font-size: 13px;
-   color: var(--wpmp-gray6);
-   margin: 0;
-   max-width: 380px;
 }
 
 /* ================================================================
@@ -1615,78 +1568,6 @@
 }
 
 /* ================================================================
-   PRO GATE
-   ================================================================ */
-.wpmp-pro-gate {
-   background: linear-gradient(135deg, #EDE9FE, #EEF2FF);
-   border: 1.5px dashed #C4B5FD;
-   border-radius: 14px;
-   padding: 28px;
-   text-align: center;
-}
-
-.wpmp-pro-gate h3 {
-   font-size: 16px;
-   font-weight: 700;
-   color: #4C1D95;
-   margin: 8px 0;
-}
-
-.wpmp-pro-gate p {
-   color: #6D28D9;
-   font-size: 13px;
-   line-height: 1.6;
-   max-width: 340px;
-   margin: 0 auto 20px;
-}
-
-.wpmp-pro-gate .wpmp-btn-primary {
-   background: linear-gradient(135deg, #7C3AED, #4F46E5);
-   margin: 0 auto;
-}
-
-.wpmp-pro-gate .guarantee {
-   color: #8B5CF6;
-   font-size: 11px;
-   margin-top: 10px;
-}
-
-/* Pro feature cards grid */
-.wpmp-pro-features {
-   display: grid;
-   grid-template-columns: repeat(4, 1fr);
-   gap: 10px;
-   margin-top: 16px;
-   margin-bottom: 16px;
-}
-
-@media (max-width: 900px) {
-   .wpmp-pro-features {
-      grid-template-columns: repeat(2, 1fr);
-   }
-}
-
-.wpmp-pro-feature-card {
-   padding: 12px 14px;
-   background: var(--wpmp-gray1);
-   border-radius: 10px;
-   border: 1.5px dashed var(--wpmp-gray3);
-}
-
-.wpmp-pro-feature-card .title {
-   font-size: 12px;
-   font-weight: 600;
-   color: var(--wpmp-gray7);
-   margin: 8px 0 3px;
-}
-
-.wpmp-pro-feature-card .desc {
-   font-size: 11px;
-   color: var(--wpmp-gray5);
-   margin: 0;
-}
-
-/* ================================================================
    SETTINGS
    ================================================================ */
 .wpmp-settings-grid {
@@ -1993,9 +1874,6 @@
       grid-template-columns: 1fr;
    }
 
-   .wpmp-pro-features {
-      grid-template-columns: 1fr;
-   }
 
    .wpmp-modal {
       min-width: 0;

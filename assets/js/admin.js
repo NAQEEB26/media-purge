@@ -9,13 +9,13 @@
   'use strict';
 
   var s = (typeof wpmpAdmin !== 'undefined' && wpmpAdmin.strings) ? wpmpAdmin.strings : {};
-  var isPro = false; // Free-first release — Pro features Coming Soon
   var exportUrl = (typeof wpmpAdmin !== 'undefined' && wpmpAdmin.exportCsvUrl) ? wpmpAdmin.exportCsvUrl : '#';
   var currentTab = 'dashboard';
   var scanPollTimer = null;
   var lastProgressHtml = '';
   var scannerPage = 1;
   var scannerType = '';
+  var scannerView = 'unused';
   var scannerTotalPages = 1;
   var scannerTotal = 0;
 
@@ -105,7 +105,7 @@
     },
 
     esc: function (str) {
-      return $('<span>').text(str || '').html();
+      return $('<span>').text(str || '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     },
 
     /* ================================================================
@@ -137,7 +137,7 @@
           currentTab = tab;
           $('.wpmp-tab').removeClass('active').attr('aria-selected', 'false');
           $(this).addClass('active').attr('aria-selected', 'true');
-          if (tab === 'scanner') { scannerPage = 1; scannerType = ''; }
+          if (tab === 'scanner') { scannerPage = 1; scannerType = ''; scannerView = 'unused'; }
           wpmp.renderContent();
         }
       });
@@ -161,6 +161,7 @@
     loadTabContent: function () {
       if (currentTab === 'dashboard') wpmp.loadDashboard();
       else if (currentTab === 'scanner') wpmp.loadScanner(false);
+      else if (currentTab === 'duplicates') wpmp.loadDuplicates(1);
       else if (currentTab === 'storage') wpmp.loadStorage();
       else if (currentTab === 'recovery') wpmp.loadRecovery();
       else if (currentTab === 'settings') wpmp.loadSettings();
@@ -210,7 +211,7 @@
       });
 
       var centerText = '<text x="' + cx + '" y="' + (cy - 4) + '" text-anchor="middle" style="font-size:17px;font-weight:700;fill:#0B1D35;font-family:\'DM Mono\',monospace">' + wpmp.formatBytes(totalSize) + '</text>' +
-        '<text x="' + cx + '" y="' + (cy + 14) + '" text-anchor="middle" style="font-size:10px;fill:#94A3B8;font-family:\'DM Sans\',sans-serif">used</text>';
+        '<text x="' + cx + '" y="' + (cy + 14) + '" text-anchor="middle" style="font-size:10px;fill:#94A3B8;font-family:\'DM Sans\',sans-serif">' + wpmp.esc(s.recordedStorage || 'recorded') + '</text>';
 
       var svg = '<svg width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '" class="wpmp-ring-svg" role="img" aria-label="' + wpmp.esc(s.storageBreakdown || 'Storage breakdown') + '">' + circlesSvg + centerText + '</svg>';
 
@@ -266,8 +267,8 @@
         var barPct = (size / maxSize * 100).toFixed(1);
         var barColor = used ? 'var(--wpmp-green)' : 'var(--wpmp-red)';
         var tagHtml = used
-          ? '<span class="wpmp-tag-used" style="font-size:10px">in use</span>'
-          : '<span class="wpmp-tag-unused" style="font-size:10px">unused</span>';
+          ? '<span class="wpmp-tag-used" style="font-size:10px">' + wpmp.esc(s.largestProtected || 'Detected or protected') + '</span>'
+          : '<span class="wpmp-tag-unused" style="font-size:10px">' + wpmp.esc(s.largestCandidate || 'No reference found') + '</span>';
         html += '<div class="wpmp-largest-item' + (i < files.length - 1 ? '' : ' last') + '">' +
           '<span class="wpmp-largest-rank">' + (i + 1) + '</span>' +
           '<div class="wpmp-largest-info">' +
@@ -287,18 +288,6 @@
     },
 
     /* ================================================================
-     * COMING SOON CARD (replaces Pro Gate for free-first release)
-     * ================================================================ */
-    buildProGate: function (feature, desc) {
-      return '<div class="wpmp-coming-soon-card">' +
-        '<span class="wpmp-tag-soon" style="margin-bottom:14px;display:inline-flex">' + wpmp.esc(s.comingSoon || 'Coming Soon') + '</span>' +
-        '<h3>' + wpmp.esc(feature) + '</h3>' +
-        '<p>' + wpmp.esc(desc) + '</p>' +
-        '<p style="font-size:12px;color:var(--wpmp-gray5);margin-top:8px">' + wpmp.esc(s.comingSoonNote || 'This feature is in development. It will be available in a future release.') + '</p>' +
-        '</div>';
-    },
-
-    /* ================================================================
      * DASHBOARD TAB (matches JSX DashboardTab exactly)
      * ================================================================ */
     loadDashboard: function () {
@@ -311,12 +300,15 @@
         var scanStatus = results[0] || {};
         var stats = results[1] || {};
         var largestFiles = (results[2] && results[2].items) ? results[2].items : [];
-        var totalCount = parseInt(stats.total_count, 10) || 0;
+        var totalCount = parseInt(stats.library_count == null ? stats.total_count : stats.library_count, 10) || 0;
         var unusedCount = parseInt(stats.unused_count, 10) || 0;
         var totalSize = parseInt(stats.total_size, 10) || 0;
         var unusedSize = parseInt(stats.unused_size, 10) || 0;
         var byType = stats.by_type || {};
         var lastScan = stats.last_scan;
+        var countSub = lastScan && stats.recorded_count != null
+          ? (s.scanRecords || '%d scan records (incl. trash)').replace('%d', String(parseInt(stats.recorded_count, 10) || 0))
+          : (s.mediaItems || 'media items');
 
         $ph.replaceWith(
           '<div class="wpmp-dashboard wpmp-fade-up">' +
@@ -328,10 +320,10 @@
 
           /* Stat cards row */
           '<div class="wpmp-stat-cards">' +
-          wpmp.buildStatCard(s.totalMedia || 'Total Files', totalCount, s.mediaItems || 'in media library', 'blue', icons.image) +
-          wpmp.buildStatCard(s.unusedFiles || 'Unused Files', unusedCount, unusedSize > 0 ? wpmp.formatBytes(unusedSize) + ' wasted' : '', 'red', icons.xCircle) +
-          wpmp.buildStatCard(s.storageUsed || 'Storage Used', wpmp.formatBytes(totalSize), '', 'blue', icons.cloud) +
-          wpmp.buildStatCard(s.potentialSavings || 'Potential Savings', '~' + wpmp.formatBytes(unusedSize), 'by cleaning unused', 'green', icons.receipt) +
+          wpmp.buildStatCard(s.totalMedia || 'Media Library', totalCount, countSub, 'blue', icons.image) +
+          wpmp.buildStatCard(s.unusedFiles || 'Review Candidates', unusedCount, wpmp.formatBytes(unusedSize) + ' ' + (s.candidateStorage || 'candidate storage'), 'red', icons.xCircle) +
+          wpmp.buildStatCard(s.recordedMediaSize || 'Recorded Media Size', wpmp.formatBytes(totalSize), s.storageBasis || 'Indexed file sizes, including recoverable trash', 'blue', icons.cloud) +
+          wpmp.buildStatCard(s.potentialSavings || 'Potential Savings', '~' + wpmp.formatBytes(unusedSize), s.savingsCondition || 'If eligible candidates are permanently deleted', 'green', icons.receipt) +
           '</div>' +
 
           /* Storage Breakdown + Quick Actions row */
@@ -351,7 +343,6 @@
           '<div class="wpmp-quick-actions-list">' +
           '<button type="button" class="wpmp-btn-primary wpmp-dash-scan-btn" style="justify-content:flex-start;width:100%">' + icon('search', 15) + ' ' + wpmp.esc(scanStatus.running ? s.scanning || 'Scanning\u2026' : (lastScan ? s.runScan || 'Run New Scan' : s.startFullScan || 'Start Full Scan')) + '</button>' +
           '<button type="button" class="wpmp-btn-ghost wpmp-dash-storage-btn" style="justify-content:flex-start;width:100%">' + icon('hdd', 15) + ' ' + wpmp.esc(s.viewStorageDetails || 'View Storage Details') + '</button>' +
-          '<button type="button" class="wpmp-btn-ghost" style="justify-content:flex-start;width:100%;opacity:.55;cursor:default" disabled title="Coming soon">' + icon('clock', 15) + ' ' + wpmp.esc(s.proScheduledClean || 'Schedule Auto-Scan') + ' <span class="wpmp-tag-soon" style="margin-left:auto;font-size:9px;padding:1px 5px">' + wpmp.esc(s.comingSoon || 'Soon') + '</span></button>' +
           '</div>' +
           '<div class="wpmp-last-scan-box"><div class="label">' + wpmp.esc(s.lastScanLabel || 'Last scan') + '</div><div class="value">' + wpmp.formatDate(lastScan) + '</div></div>' +
           '</div>' +
@@ -408,7 +399,7 @@
     loadScanner: function (append) {
       var $ph = append ? null : $('.wpmp-scanner-placeholder');
       var $list = append ? $('.wpmp-media-list') : null;
-      var qs = 'media/unused?page=' + scannerPage + '&per_page=30' + (scannerType ? '&type=' + encodeURIComponent(scannerType) : '');
+      var qs = 'media/' + scannerView + '?page=' + scannerPage + '&per_page=30' + (scannerType ? '&type=' + encodeURIComponent(scannerType) : '');
 
       Promise.all([
         append ? Promise.resolve(null) : wpmp.api('scan/status'),
@@ -444,15 +435,16 @@
           return;
         }
 
-        if (total === 0 && !scannerType) {
+        if (total === 0 && !scannerType && scannerView === 'unused') {
           if (scanStatus.last_run) {
             // Scan completed but no unused files — new site / all files protected
             $ph.replaceWith(wpmp.buildScanCleanHtml(scanStatus));
           } else {
             // Never scanned — show pre-scan prompt
-            $ph.replaceWith(wpmp.buildPreScanHtml());
+            $ph.replaceWith(wpmp.buildPreScanHtml(scanStatus));
           }
-          $(document).on('click.wpmpScan', '.wpmp-scan-btn', wpmp.startScan);
+          wpmp.bindScannerEvents();
+          $(document).off('click.wpmpScan', '.wpmp-go-settings-btn');
           $(document).on('click.wpmpScan', '.wpmp-go-settings-btn', function () {
             currentTab = 'settings';
             $('.wpmp-tab').removeClass('active').attr('aria-selected', 'false');
@@ -462,7 +454,7 @@
           return;
         }
 
-        $ph.replaceWith(wpmp.buildScannerResultsHtml(items, total, trashedCount));
+        $ph.replaceWith(wpmp.buildScannerResultsHtml(items, total, trashedCount, scanStatus));
         wpmp.bindScannerEvents();
         if (scannerPage >= scannerTotalPages) { $('.wpmp-load-more-wrap').hide(); }
 
@@ -473,7 +465,42 @@
       });
     },
 
-    buildPreScanHtml: function () {
+    previewLink: function (item) {
+      if (!item.preview_url && !item.attachment_url) return '';
+      try {
+        var url = new URL(item.preview_url || item.attachment_url, window.location.href);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+        var href = wpmp.esc(url.href).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        return '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + wpmp.esc(s.previewFile || 'Preview file (opens in a new tab)') + '</a>';
+      } catch (e) {
+        return '';
+      }
+    },
+
+    buildCoverageHtml: function (scanStatus, expanded) {
+      var coverage = scanStatus && scanStatus.coverage;
+      if (!coverage) return '';
+      var builders = coverage.builders || [];
+      var builderText = builders.length
+        ? (s.coverageBuilders || 'Detected supported page builders:') + ' ' + builders.join(', ')
+        : (s.coverageNoBuilders || 'No supported active page builders detected.');
+      var woo = (!coverage.woocommerce_active ? (s.coverageWooInactive || 'WooCommerce is not active. ') : '') + (coverage.woocommerce_galleries
+        ? (s.coverageWooOn || 'WooCommerce product gallery scanning enabled.')
+        : (s.coverageWooOff || 'WooCommerce product gallery scanning disabled.'));
+      var recent = coverage.skip_recent
+        ? (s.coverageRecent || 'Recent-upload protection (days):') + ' ' + coverage.recent_upload_days
+        : (s.coverageRecentOff || 'Recent-upload protection is disabled.');
+      var excluded = coverage.excluded_file_types || [];
+      return '<details class="wpmp-card" style="text-align:left;padding:14px 18px;margin:12px 0"' + (expanded ? ' open' : '') + '>' +
+        '<summary style="font-weight:600;cursor:pointer">' + wpmp.esc(s.coverageTitle || 'Current scan coverage') + '</summary>' +
+        '<ul style="margin:12px 0 8px 18px;list-style:disc">' +
+        '<li>' + wpmp.esc(s.coverageCore || 'Post content, featured images, recognized custom fields, widgets and theme options.') + '</li>' +
+        '<li>' + wpmp.esc(builderText) + '</li><li>' + wpmp.esc(woo) + '</li><li>' + wpmp.esc(recent) + '</li>' +
+        (excluded.length ? '<li>' + wpmp.esc((s.coverageExcluded || 'Excluded file types:') + ' ' + excluded.join(', ')) + '</li>' : '') +
+        '</ul><p style="margin:0">' + wpmp.esc(s.coverageLimit || 'Dynamic content and unsupported integrations may contain references. Back up your site, review candidates, and keep uncertain files.') + '</p></details>';
+    },
+
+    buildPreScanHtml: function (scanStatus) {
       return '<div class="wpmp-fade-up">' +
         '<div class="wpmp-page-title-row">' +
         '<div><h1>' + wpmp.esc(s.scanner || 'Media Scanner') + '</h1>' +
@@ -483,15 +510,8 @@
         '<div class="wpmp-prescan-icon">' + icons.search + '</div>' +
         '<h2>' + wpmp.esc(s.scanLibrary || 'Scan Your Media Library') + '</h2>' +
         '<p>' + wpmp.esc(s.scanLibraryDesc || 'MediaPurge will check every file in your media library against all posts, pages, widgets, theme settings, and page builder data.') + '</p>' +
-        '<div class="wpmp-prescan-meta">' + icon('shield', 14) + ' ' + wpmp.esc(s.safeNote || 'Safe & non-destructive \u2014 nothing is deleted automatically') + '</div>' +
-        '<div class="wpmp-prescan-sources">' +
-        '<span class="wpmp-source-badge free">\u2713 ' + wpmp.esc(s.postContent || 'Post content') + '</span>' +
-        '<span class="wpmp-source-badge free">\u2713 ' + wpmp.esc(s.metaFields || 'Featured images') + '</span>' +
-        '<span class="wpmp-source-badge free">\u2713 ' + wpmp.esc(s.widgets || 'Widgets') + '</span>' +
-        '<span class="wpmp-source-badge free">\u2713 ' + wpmp.esc(s.elementor || 'Elementor') + '</span>' +
-        '<span class="wpmp-source-badge free">\u2713 ' + wpmp.esc(s.diviPro || 'Divi') + '</span>' +
-        '<span class="wpmp-source-badge free">\u2713 ' + wpmp.esc(s.wpBakeryPro || 'WPBakery') + '</span>' +
-        '</div>' +
+        '<div class="wpmp-prescan-meta">' + icon('shield', 14) + ' ' + wpmp.esc(s.safeNote || 'Scanning does not delete files. Review results before cleaning.') + '</div>' +
+        wpmp.buildCoverageHtml(scanStatus, true) +
         '<button type="button" class="wpmp-btn-primary wpmp-scan-btn">' + icon('search', 17) + ' ' + wpmp.esc(s.startFullScan || 'Start Scan') + '</button>' +
         '</div>' +
         '</div>';
@@ -503,7 +523,7 @@
      * Common on new sites where all files fall within recent-upload protection
      * ================================================================ */
     buildScanCleanHtml: function (scanStatus) {
-      var recentDays = (typeof wpmpAdmin !== 'undefined' && wpmpAdmin.recentUploadDays) ? wpmpAdmin.recentUploadDays : 30;
+      var recentDays = scanStatus && scanStatus.coverage ? scanStatus.coverage.recent_upload_days : ((typeof wpmpAdmin !== 'undefined' && wpmpAdmin.recentUploadDays) ? wpmpAdmin.recentUploadDays : 30);
       var lastRun = (scanStatus && scanStatus.last_run) ? scanStatus.last_run : '';
       var lastRunDate = lastRun ? wpmp.formatDate(lastRun) : '';
       var protectedMsg = (s.scanCleanProtected || 'Files uploaded within the last %d days are protected from being flagged. On a new site or after a recent content import, this is why results may appear empty.').replace('%d', recentDays);
@@ -515,16 +535,18 @@
         '</div>' +
         '<div class="wpmp-prescan wpmp-prescan-clean">' +
         '<div class="wpmp-prescan-icon wpmp-prescan-icon-clean">' + icons.checkCircle + '</div>' +
-        '<h2>' + wpmp.esc(s.scanCleanTitle || 'No Unused Files Found') + '</h2>' +
+        '<h2>' + wpmp.esc(s.scanCleanTitle || 'No Review Candidates Found') + '</h2>' +
         (lastRunDate ? '<p class="wpmp-scan-date-note">' + wpmp.esc((s.lastScan || 'Last scan:') + ' ') + '<strong>' + wpmp.esc(lastRunDate) + '</strong></p>' : '') +
-        '<p>' + wpmp.esc(s.scanCleanDesc || 'The scanner completed and found no unused files in your media library. Your site looks clean!') + '</p>' +
-        '<div class="wpmp-prescan-notice">' +
+        '<p>' + wpmp.esc(s.scanCleanDesc || 'The scanner completed and found no candidate files under the configured checks.') + '</p>' +
+        ((!scanStatus || !scanStatus.coverage || scanStatus.coverage.skip_recent) ? '<div class="wpmp-prescan-notice">' +
         icon('clock', 14) + ' <span>' + wpmp.esc(protectedMsg) + '</span>' +
-        '</div>' +
-        '<div class="wpmp-prescan-meta">' + icon('shield', 14) + ' ' + wpmp.esc(s.safeNote || 'Safe & non-destructive \u2014 nothing is deleted automatically') + '</div>' +
+        '</div>' : '') +
+        wpmp.buildCoverageHtml(scanStatus, false) +
+        '<div class="wpmp-prescan-meta">' + icon('shield', 14) + ' ' + wpmp.esc(s.safeNote || 'Scanning does not delete files. Review results before cleaning.') + '</div>' +
         '<div class="wpmp-prescan-actions">' +
         '<button type="button" class="wpmp-btn-primary wpmp-scan-btn">' + icon('refresh', 15) + ' ' + wpmp.esc(s.rescan || 'Run New Scan') + '</button>' +
         '<button type="button" class="wpmp-btn-ghost wpmp-go-settings-btn">' + icon('zap', 14) + ' ' + wpmp.esc(s.adjustSettings || 'Adjust Protection Period') + '</button>' +
+        '<button type="button" class="wpmp-btn-ghost wpmp-view-used">' + wpmp.esc(s.viewUsed || 'View detected usage / protected files') + '</button>' +
         '</div>' +
         '</div>' +
         '</div>';
@@ -572,7 +594,7 @@
         '</div>';
     },
 
-    buildScannerResultsHtml: function (items, total, trashedCount) {
+    buildScannerResultsHtml: function (items, total, trashedCount, scanStatus) {
       var rows = '';
       items.forEach(function (item) { rows += wpmp.buildMediaRow(item); });
       trashedCount = trashedCount || 0;
@@ -581,7 +603,7 @@
       if (trashedCount > 0) {
         trashedBar = '<div class="wpmp-trashed-bar">' +
           icon('trash', 18) +
-          '<p>' + trashedCount + ' ' + wpmp.esc(s.filesInTrashLabel || 'file(s) in trash \u2014 restorable within 30 days') + '</p>' +
+          '<p>' + trashedCount + ' ' + wpmp.esc(s.filesInTrashLabel || 'file(s) in trash — restore before trash expires') + '</p>' +
           '<button type="button" class="wpmp-btn-ghost wpmp-restore-all-trashed">' + wpmp.esc(s.restoreAll || 'Restore All') + '</button>' +
           '</div>';
       }
@@ -592,9 +614,11 @@
         '<div class="wpmp-page-subtitle">' + wpmp.esc(s.scannerDesc || 'Find and safely remove unused files') + '</div></div>' +
         '</div>' +
         '<div class="wpmp-scanner-header">' +
-        '<div><h2>' + total + ' ' + wpmp.esc(s.unusedFilesFound2 || 'unused files found') + '</h2>' +
-        '<p class="sub">' + wpmp.formatBytes(wpmp.sumUnusedSize(items)) + ' ' + wpmp.esc(s.ofWastedStorage || 'of wasted storage \u00B7 Safe to clean') + '</p></div>' +
+        '<div><h2>' + total + ' ' + wpmp.esc(scannerView === 'used' ? (s.usedFilesFound || 'referenced or protected files') : (s.unusedFilesFound2 || 'candidate files found')) + '</h2>' +
+        '<p class="sub">' + (scannerView === 'used' ? wpmp.esc(s.usedViewNote || 'Read-only scan results; reasons reflect detected references or protections.') : wpmp.formatBytes(wpmp.sumUnusedSize(items)) + ' ' + wpmp.esc(s.ofWastedStorage || 'of candidate storage shown · Review before cleaning')) + '</p></div>' +
         '<div class="wpmp-scanner-actions">' +
+        '<button type="button" class="wpmp-btn-ghost wpmp-view-used">' + wpmp.esc(scannerView === 'used' ? (s.viewCandidates || 'View candidates') : (s.viewUsed || 'View detected usage / protected files')) + '</button>' +
+        (scannerView === 'unused' && wpmpAdmin.exportCsvUrl ? '<a class="wpmp-btn-ghost" href="' + wpmp.esc(wpmpAdmin.exportCsvUrl.replace(/&amp;|&#038;/g, '&')) + '">' + wpmp.esc(s.exportCsv || 'Export CSV') + '</a>' : '') +
         '<select class="wpmp-type-filter" aria-label="Filter files">' +
         '<option value="">' + wpmp.esc(s.filterAll || 'All types') + '</option>' +
         '<option value="image"' + (scannerType === 'image' ? ' selected' : '') + '>' + wpmp.esc(s.filterImage || 'Images only') + '</option>' +
@@ -602,12 +626,14 @@
         '<option value="document"' + (scannerType === 'document' ? ' selected' : '') + '>' + wpmp.esc(s.filterDocument || 'Documents') + '</option>' +
         '<option value="other"' + (scannerType === 'other' ? ' selected' : '') + '>' + wpmp.esc(s.filterOther || 'Other') + '</option>' +
         '</select>' +
-        '<button type="button" class="wpmp-btn-ghost wpmp-select-all" style="font-size:12px;padding:7px 14px">' + icon('check', 14) + ' ' + wpmp.esc(s.selectAll || 'Select All') + '</button>' +
+        (scannerView === 'unused' ? '<button type="button" class="wpmp-btn-ghost wpmp-select-all" style="font-size:12px;padding:7px 14px">' + icon('check', 14) + ' ' + wpmp.esc(s.selectAll || 'Select loaded files') + '</button>' : '') +
         '<button type="button" class="wpmp-btn-primary wpmp-scan-btn" style="font-size:12px;padding:7px 14px">' + icon('refresh', 13) + ' ' + wpmp.esc(s.rescan || 'Rescan') + '</button>' +
         '</div>' +
         '</div>' +
+        wpmp.buildCoverageHtml(scanStatus, false) +
+        '<p style="margin:8px 0 12px">' + wpmp.esc(s.coverageLimit || 'Back up your site, review candidates, and keep uncertain files.') + '</p>' +
         '<div style="height:12px"></div>' +
-        '<div class="wpmp-media-list scrollbar">' + rows + '</div>' +
+        '<div class="wpmp-media-list scrollbar">' + (rows || '<p class="wpmp-card">' + wpmp.esc(s.noMatchingFiles || 'No files match this view.') + '</p>') + '</div>' +
         '<div class="wpmp-load-more-wrap" style="text-align:center;margin:20px 0;' + (scannerTotalPages > 1 ? '' : 'display:none') + '">' +
         '<button type="button" class="wpmp-btn-ghost wpmp-load-more">' + wpmp.esc(s.loadMore || 'Load More') + '</button>' +
         '</div>' +
@@ -637,10 +663,18 @@
       var ext = (item.filename || '').split('.').pop().toUpperCase();
       var dateStr = item.scan_date ? item.scan_date.split(' ')[0] : '';
 
+      var readOnly = scannerView === 'used';
+      var locations = readOnly ? (item.used_in_data || []) : [];
+      var usage = locations.map(function (loc) {
+        var title = loc.post_title || loc.label || loc.description || (loc.type || '').replace(/_/g, ' ');
+        var link = loc.edit_url;
+        if (link && /^https?:\/\//i.test(link)) {
+          return '<li><a href="' + wpmp.esc(link) + '" target="_blank" rel="noopener noreferrer">' + wpmp.esc(title) + '</a>' + (loc.type ? ' · ' + wpmp.esc(loc.type.replace(/_/g, ' ')) : '') + '</li>';
+        }
+        return '<li>' + wpmp.esc(title) + '</li>';
+      }).join('');
       return '<div class="wpmp-media-row" data-id="' + id + '" data-size="' + size + '">' +
-        '<div class="wpmp-checkbox-custom" data-id="' + id + '" role="checkbox" aria-checked="false" aria-label="' + wpmp.esc((s.selectItem || 'Select') + ': ' + (item.filename || '')) + '" tabindex="0">' +
-        icons.check +
-        '</div>' +
+        (readOnly ? '' : '<div class="wpmp-checkbox-custom" data-id="' + id + '" role="checkbox" aria-checked="false" aria-label="' + wpmp.esc((s.selectItem || 'Select') + ': ' + (item.filename || '')) + '" tabindex="0">' + icons.check + '</div>') +
         '<div class="wpmp-media-thumb">' +
         (thumb ? '<img src="' + wpmp.esc(thumb) + '" alt="' + fname + '" loading="lazy">' : '<span class="ext">' + wpmp.esc(ext) + '</span>') +
         '</div>' +
@@ -649,18 +683,21 @@
         '<div class="wpmp-media-meta">' +
         '<span class="size">' + wpmp.formatBytes(size) + '</span>' +
         '<span class="dot"></span>' +
-        '<span class="date">' + wpmp.esc(dateStr) + '</span>' +
+        (dateStr ? '<span class="date">' + wpmp.esc((s.scannedOn || 'Scanned:') + ' ' + dateStr) + '</span>' : '') +
+        wpmp.previewLink(item) +
         '</div>' +
+        (readOnly ? '<details><summary>' + wpmp.esc(s.usedIn || 'Detected usage / protection') + '</summary>' + (usage ? '<ul>' + usage + '</ul>' : '<p>' + wpmp.esc(s.usedViewNote || 'Read-only scan results; reasons reflect detected references or protections.') + '</p>') + '</details>' : '') +
         '</div>' +
         '<div class="wpmp-media-actions">' +
-        '<span class="wpmp-tag-unused">\u2715 ' + wpmp.esc(s.notUsedAnywhere || 'Not used anywhere') + '</span>' +
-        '<button type="button" class="wpmp-btn-ghost wpmp-trash-one" data-id="' + id + '" title="' + wpmp.esc(s.helpTrash || 'Move to trash') + '" style="padding:6px 10px;color:var(--wpmp-red);border-color:#FCA5A5">' + icon('trash', 14) + '</button>' +
+        (readOnly ? '<span>' + wpmp.esc(s.duplicateUsed || 'Reference detected or protected') + '</span>' : '<span class="wpmp-tag-unused">\u2715 ' + wpmp.esc(s.notUsedAnywhere || 'No reference found') + '</span>' +
+        '<button type="button" class="wpmp-btn-ghost wpmp-trash-one" data-id="' + id + '" title="' + wpmp.esc(s.helpTrash || 'Move to trash') + '" style="padding:6px 10px;color:var(--wpmp-red);border-color:#FCA5A5">' + icon('trash', 14) + '</button>') +
         '</div>' +
         '</div>';
     },
 
     bindScannerEvents: function () {
       $(document).off('.wpmpScanner');
+      $(document).on('click.wpmpScanner', '.wpmp-view-used', function () { scannerView = scannerView === 'used' ? 'unused' : 'used'; scannerPage = 1; scannerType = ''; wpmp.renderContent(); });
       $(document).on('click.wpmpScanner', '.wpmp-scan-btn', wpmp.startScan);
       $(document).on('click.wpmpScanner', '.wpmp-checkbox-custom', wpmp.toggleCheckbox);
       $(document).on('keydown.wpmpScanner', '.wpmp-checkbox-custom', function (e) {
@@ -711,7 +748,7 @@
       if (allChecked) {
         $cbs.removeClass('checked').attr('aria-checked', 'false');
         $('.wpmp-media-row').removeClass('is-selected');
-        $(this).html(icon('check', 14) + ' ' + wpmp.esc(s.selectAll || 'Select All'));
+        $(this).html(icon('check', 14) + ' ' + wpmp.esc(s.selectAll || 'Select loaded files'));
       } else {
         $cbs.addClass('checked').attr('aria-checked', 'true');
         $('.wpmp-media-row').addClass('is-selected');
@@ -723,7 +760,7 @@
     deselectAll: function () {
       $('.wpmp-checkbox-custom').removeClass('checked').attr('aria-checked', 'false');
       $('.wpmp-media-row').removeClass('is-selected');
-      $('.wpmp-select-all').html(icon('check', 14) + ' ' + wpmp.esc(s.selectAll || 'Select All'));
+      $('.wpmp-select-all').html(icon('check', 14) + ' ' + wpmp.esc(s.selectAll || 'Select loaded files'));
       wpmp.updateBulkBar();
     },
 
@@ -750,27 +787,43 @@
         .then(function (data) {
           if (data.success) {
             wpmp.showToast(data.message || 'Items whitelisted.', 'success');
-            ids.forEach(function (id) { $('.wpmp-media-row[data-id="' + id + '"]').remove(); });
-            $('.wpmp-bulk-bar').removeClass('visible');
+            if (data.skipped) wpmp.showToast(s.partialSkipped || 'Some selected files were skipped.', 'info');
+            scannerPage = 1;
+            wpmp.renderContent();
           } else {
             wpmp.showToast(data.message || 'Error.', 'error');
           }
         }).catch(function (err) { wpmp.showToast(err.message, 'error'); });
     },
 
+    // Snapshot all pages before changing any records; never silently stop at 100.
+    fetchAllTrash: function () {
+      var items = [], seen = {};
+      function fetchPage(page) {
+        return wpmp.api('media/trashed?page=' + page + '&per_page=100').then(function (data) {
+          (data.items || []).forEach(function (item) {
+            if (!seen[item.attachment_id]) { seen[item.attachment_id] = true; items.push(item); }
+          });
+          return page < data.total_pages ? fetchPage(page + 1) : items;
+        });
+      }
+      return fetchPage(1);
+    },
+
+    reportMutation: function (resp) {
+      wpmp.showToast(resp.message, resp.success ? 'success' : 'error');
+      if (resp.skipped) wpmp.showToast(s.partialSkipped || 'Some selected files were skipped. Review the refreshed results.', 'info');
+      scannerPage = 1;
+      wpmp.renderContent();
+    },
+
     restoreAllTrashed: function () {
-      wpmp.api('media/trashed?per_page=100').then(function (data) {
-        var items = data.items || [];
-        if (!items.length) return;
-        var ids = items.map(function (item) { return parseInt(item.attachment_id, 10); });
-        wpmp.api('media/restore', { method: 'POST', body: JSON.stringify({ ids: ids }) })
-          .then(function (resp) {
-            if (resp.success) {
-              wpmp.showToast(resp.message || 'Files restored.', 'success');
-              $('.wpmp-trashed-bar').fadeOut(300, function () { $(this).remove(); });
-            }
-          }).catch(function (err) { wpmp.showToast(err.message, 'error'); });
-      }).catch(function (err) { wpmp.showToast(err.message, 'error'); });
+      var $btn = $(this).prop('disabled', true);
+      return wpmp.fetchAllTrash().then(function (items) {
+        if (!items.length) { $btn.prop('disabled', false); return; }
+        return wpmp.api('media/restore', { method: 'POST', body: JSON.stringify({ ids: items.map(function (item) { return parseInt(item.attachment_id, 10); }) }) })
+          .then(wpmp.reportMutation);
+      }).catch(function (err) { wpmp.showToast(err.message, 'error'); $btn.prop('disabled', false); });
     },
 
     loadMoreScanner: function () {
@@ -794,12 +847,12 @@
       var title = isDelete ? (s.confirmDelete || 'Permanently delete selected files?') : (s.confirmTrash || 'Move to Media Trash?');
       var desc = isDelete
         ? (s.confirmDeleteDesc || 'This action cannot be undone. The files will be permanently removed from your server.')
-        : 'You\u2019re about to move <strong style="color:#1E293B">' + ids.length + ' file' + (ids.length > 1 ? 's' : '') + '</strong> (' + sizeStr + ') to trash. You can <strong style="color:#059669">restore them within 30 days</strong> \u2014 nothing is permanently deleted yet.';
+        : 'You\u2019re about to move <strong style="color:#1E293B">' + ids.length + ' file' + (ids.length > 1 ? 's' : '') + '</strong> (' + sizeStr + ') to trash. You can <strong style="color:#059669">restore them before trash expires</strong> \u2014 storage is not freed yet.';
       var confirmText = isDelete ? (s.yesDelete || 'Yes, Delete Permanently') : icon('trash', 13) + ' ' + (s.yesMoveToTrash || 'Move to Trash');
       var iconCls = isDelete ? 'modal-delete' : 'modal-trash';
 
       var safetyBox = !isDelete
-        ? '<div class="wpmp-modal-safety"><div class="wpmp-modal-safety-icon">' + icons.lock + '</div><span>Safe-first: Files go to the Media Trash tab first. Permanent deletion only happens after 30 days, or when you choose.</span></div>'
+        ? '<div class="wpmp-modal-safety"><div class="wpmp-modal-safety-icon">' + icons.lock + '</div><span>Review candidates and back up first. Trash may expire under your retention settings or WordPress trash cleanup.</span></div>'
         : '';
 
       $('body').append(
@@ -821,21 +874,14 @@
     closeModal: function () { $('.wpmp-modal-overlay').remove(); },
 
     doTrash: function (ids) {
-      var snapshots = [];
-      ids.forEach(function (id) {
-        var $el = $('.wpmp-media-row[data-id="' + id + '"]');
-        if ($el.length) {
-          snapshots.push({ id: id, size: parseInt($el.data('size'), 10) || 0 });
-        }
-      });
-
       wpmp.api('media/trash', { method: 'POST', body: JSON.stringify({ ids: ids }) })
         .then(function (data) {
           if (data.success) {
-            var totalSize = snapshots.reduce(function (acc, sn) { return acc + sn.size; }, 0);
-            ids.forEach(function (id) { $('.wpmp-media-row[data-id="' + id + '"]').remove(); });
-            $('.wpmp-bulk-bar').removeClass('visible');
-            wpmp.showUndoToast(ids, snapshots.length, totalSize);
+            var actualIds = data.trashed_ids || [];
+            wpmp.showUndoToast(actualIds, data.trashed, data.potential_savings || 0);
+            if (data.skipped) wpmp.showToast(s.partialSkipped || 'Some selected files were skipped. Review the refreshed results.', 'info');
+            scannerPage = 1;
+            wpmp.renderContent();
           } else {
             wpmp.showToast(data.message || 'Error.', 'error');
           }
@@ -846,7 +892,7 @@
     showUndoToast: function (ids, count, totalSize) {
       $('.wpmp-toast.undo-toast').remove();
       var msg = count + ' file' + (count > 1 ? 's' : '') + ' ' + (s.movedToTrash || 'moved to trash') +
-        (totalSize > 0 ? ' \u2014 ' + wpmp.formatBytes(totalSize) + ' ' + (s.freed || 'freed') : '');
+        (totalSize > 0 ? ' \u2014 ' + wpmp.formatBytes(totalSize) + ' ' + (s.potentialAfterDelete || 'potential savings after permanent deletion') : '');
 
       var $toast = $('<div class="wpmp-toast success undo-toast">' +
         icon('checkCircle', 16) +
@@ -867,9 +913,10 @@
         clearInterval(ticker);
         $(this).prop('disabled', true).text(s.undoing || 'Undoing\u2026');
         wpmp.api('media/restore', { method: 'POST', body: JSON.stringify({ ids: ids }) })
-          .then(function () {
+          .then(function (resp) {
             $toast.remove();
-            wpmp.showToast(s.undone || 'Restored! Files are back in your library.', 'success');
+            wpmp.showToast(resp.message || s.undone || 'Restored! Files are back in your library.', 'success');
+            if (resp.skipped) wpmp.showToast(s.partialSkipped || 'Some selected files were skipped.', 'info');
             if (currentTab === 'scanner') { scannerPage = 1; wpmp.renderContent(); }
           }).catch(function (err) { $toast.remove(); wpmp.showToast(err.message, 'error'); });
       });
@@ -902,12 +949,13 @@
 
           /* Storage Overview (full-width) */
           '<div class="wpmp-card wpmp-fade-up" style="padding:24px;margin-bottom:16px">' +
-          '<h3 style="font-size:14px;font-weight:700;color:var(--wpmp-navy);margin:0 0 20px">' + wpmp.esc(s.storageOverview || 'Storage Overview') + '</h3>' +
+          '<h3 style="font-size:14px;font-weight:700;color:var(--wpmp-navy);margin:0 0 8px">' + wpmp.esc(s.storageOverview || 'Storage Overview') + '</h3>' +
+          '<p style="font-size:12px;color:var(--wpmp-gray5);margin:0 0 20px">' + wpmp.esc(s.storageEstimateNote || 'Recorded attachment file sizes, including recoverable trash. This is not a full disk audit; shared file paths can be counted more than once.') + '</p>' +
           (totalSize > 0 ? wpmp.buildStorageRing(byType, totalSize) : '<p style="color:var(--wpmp-gray5);font-size:13px">No data yet. Run a scan first.</p>') +
           (totalSize > 0 ?
             '<div style="margin-top:20px;padding:12px 16px;background:var(--wpmp-sky);border-radius:10px;border:1px solid var(--wpmp-sky-mid)">' +
             '<div style="display:flex;justify-content:space-between;align-items:center">' +
-            '<span style="font-size:12px;color:var(--wpmp-blue);font-weight:600">' + wpmp.esc(s.unusedFilesSpace || 'Unused files space') + '</span>' +
+            '<span style="font-size:12px;color:var(--wpmp-blue);font-weight:600">' + wpmp.esc(s.unusedFilesSpace || 'Candidate storage') + '</span>' +
             '<span style="font-family:var(--wpmp-mono);font-size:13px;color:var(--wpmp-red);font-weight:700">' + wpmp.formatBytes(unusedSize) + '</span>' +
             '</div>' +
             '<div style="height:5px;background:var(--wpmp-sky-mid);border-radius:99px;margin-top:8px;overflow:hidden">' +
@@ -941,6 +989,60 @@
     /* ================================================================
      * FOLDERS TAB (Pro-gated, matches JSX FoldersTab)
      * ================================================================ */
+    loadDuplicates: function (page) {
+      var $ph = $('.wpmp-duplicates-placeholder');
+      var location = 'media/duplicates?page=' + page + '&per_page=20';
+      wpmp.api(location).then(function (data) {
+        if (currentTab !== 'duplicates') return;
+        var groups = data.groups || [];
+        var list = groups.map(function (group) {
+          var rows = (group.items || []).map(function (item) {
+            var status = item.status === 'whitelisted' ? (s.duplicateKept || 'Kept by user')
+              : (item.status === 'unused' ? (s.duplicateCandidate || 'No reference found') : (s.duplicateUsed || 'Reference detected or protected'));
+            var thumb = item.thumbnail_url
+              ? '<img src="' + wpmp.esc(item.thumbnail_url) + '" alt="" loading="lazy" style="width:44px;height:44px;object-fit:cover;border-radius:6px">'
+              : icon('file',18);
+            return '<div class="wpmp-recovery-row">' +
+              '<div class="wpmp-recovery-thumb">' + thumb + '</div>' +
+              '<div class="wpmp-recovery-info"><div class="wpmp-recovery-name">' + wpmp.esc(item.filename || 'file') + '</div>' +
+              '<div class="wpmp-recovery-meta">' + wpmp.formatBytes(item.file_size) + ' · ' + wpmp.esc(status) + '</div>' +
+              wpmp.previewLink(item) + '</div></div>';
+          }).join('');
+          return '<div class="wpmp-card" style="padding:16px;margin:0 0 12px">' +
+            '<h3 style="margin:0 0 10px">' + wpmp.esc(group.count) + ' ' + wpmp.esc(s.duplicateRecords || 'matching attachment records') + '</h3>' +
+            (group.shared_path ? '<p>' + wpmp.esc(s.duplicateShared || 'Some attachments share a recorded file path. Do not delete them as separate copies.') + '</p>' : '') +
+            rows + '</div>';
+        }).join('');
+        var pages = Number(data.total_pages || 0);
+        var total = Number(data.total_groups || 0);
+        var html = '<div class="wpmp-duplicates wpmp-fade-up">' +
+          '<div class="wpmp-page-title-row"><div><h1>' + wpmp.esc(s.duplicates || 'Duplicates') + '</h1>' +
+          '<div class="wpmp-page-subtitle">' + wpmp.esc(s.duplicatesDesc || 'Review matching hashes from your last scan.') + '</div></div>' +
+          '<button type="button" class="wpmp-btn-primary wpmp-duplicate-review">' + wpmp.esc(s.duplicateReview || 'Open Scanner') + '</button></div>' +
+          '<p>' + wpmp.esc(s.duplicateWarning || 'Matching files are not necessarily safe to delete. Review references before cleaning.') + '</p>' +
+          (groups.length ? '<h2>' + wpmp.esc((s.dupGroupsFound || '%d duplicate groups found').replace('%d',total)) + '</h2>' + list
+            : '<div class="wpmp-card" style="padding:24px;text-align:center"><h3>' + wpmp.esc(s.noDupesTitle || 'No Duplicates Found') + '</h3><p>' + wpmp.esc(s.duplicateScanFirst || 'Run a scan to find exact duplicates.') + '</p></div>') +
+          (pages > 1 ? '<div style="display:flex;align-items:center;justify-content:center;gap:12px">' +
+            '<button type="button" class="wpmp-btn-ghost wpmp-dup-page" data-page="' + (page-1) + '"' + (page <= 1 ? ' disabled' : '') + '>' + wpmp.esc(s.prev || 'Previous') + '</button>' +
+            '<span>' + page + ' / ' + pages + '</span>' +
+            '<button type="button" class="wpmp-btn-ghost wpmp-dup-page" data-page="' + (page+1) + '"' + (page >= pages ? ' disabled' : '') + '>' + wpmp.esc(s.next || 'Next') + '</button></div>' : '') +
+          '</div>';
+        if ($ph.length) { $ph.replaceWith(html); } else { $('.wpmp-duplicates').replaceWith(html); }
+        $(document).off('.wpmpDuplicates');
+        $(document).on('click.wpmpDuplicates','.wpmp-dup-page',function () {
+          var nextPage = Number($(this).data('page'));
+          if (nextPage >= 1 && nextPage <= pages) wpmp.loadDuplicates(nextPage);
+        });
+        $(document).on('click.wpmpDuplicates','.wpmp-duplicate-review',function () {
+          $('.wpmp-tab[data-tab="scanner"]').trigger('click');
+        });
+      }).catch(function (err) {
+        if (currentTab === 'duplicates') {
+          ($ph.length ? $ph : $('.wpmp-duplicates')).replaceWith('<p class="wpmp-error">' + wpmp.esc(err.message) + '</p>');
+        }
+      });
+    },
+
     loadRecovery: function () {
       var recoveryPage = 1;
 
@@ -956,6 +1058,7 @@
           '<div class="wpmp-recovery-info">' +
           '<div class="wpmp-recovery-name">' + wpmp.esc(item.filename || item.file_path || '') + '</div>' +
           '<div class="wpmp-recovery-meta">' + wpmp.esc(wpmp.formatBytes(size)) + trashDate + '</div>' +
+           wpmp.previewLink(item) +
           '</div>' +
           '<div class="wpmp-recovery-actions">' +
           '<button type="button" class="wpmp-btn-ghost wpmp-restore-one" data-id="' + attId + '" title="' + wpmp.esc(s.helpRestore || 'Restore') + '" style="font-size:12px;padding:5px 12px;color:var(--wpmp-green)">' + icon('undo', 13) + ' ' + wpmp.esc(s.restore || 'Restore') + '</button>' +
@@ -999,7 +1102,7 @@
               '</div></div>' +
               '<div class="wpmp-card" style="padding:0;overflow:hidden">' +
               '<div class="wpmp-recovery-count-bar">' +
-              icon('clock', 13) + '<span>' + total + ' ' + wpmp.esc(s.filesInTrashLabel || 'file(s) in trash \u2014 restorable within 30 days') + '</span>' +
+              icon('clock', 13) + '<span>' + total + ' ' + wpmp.esc(s.filesInTrashLabel || 'file(s) in trash — restore before trash expires') + '</span>' +
               '</div>' +
               '<div class="wpmp-recovery-list">' + rows + '</div>' +
               (page < totalPages
@@ -1012,69 +1115,37 @@
 
             /* Restore individual */
             $(document).on('click.wpmpRecovery', '.wpmp-restore-one', function () {
-              var id = parseInt($(this).data('id'), 10);
-              var $row = $(this).closest('.wpmp-recovery-row');
-              $(this).prop('disabled', true).text('\u2026');
+              var $btn = $(this).prop('disabled', true);
+              var id = parseInt($btn.data('id'), 10);
               wpmp.api('media/restore', { method: 'POST', body: JSON.stringify({ ids: [id] }) })
-                .then(function (resp) {
-                  if (resp.success) {
-                    $row.css({ opacity: 0, transition: 'opacity .25s' });
-                    setTimeout(function () { $row.remove(); }, 260);
-                    wpmp.showToast(resp.message || 'Restored.', 'success');
-                  }
-                }).catch(function (err) { wpmp.showToast(err.message, 'error'); });
+                .then(wpmp.reportMutation)
+                .catch(function (err) { wpmp.showToast(err.message, 'error'); $btn.prop('disabled', false); });
             });
 
-            /* Delete individual permanently */
+            /* Permanently delete only after explicit confirmation. */
             $(document).on('click.wpmpRecovery', '.wpmp-delete-one', function () {
               var id = parseInt($(this).data('id'), 10);
               var size = parseInt($(this).data('size'), 10) || 0;
-              var $row = $(this).closest('.wpmp-recovery-row');
               wpmp.showConfirmModal([id], size, 'delete', function () {
                 wpmp.api('media/delete', { method: 'POST', body: JSON.stringify({ ids: [id] }) })
-                  .then(function (resp) {
-                    if (resp.success) {
-                      $row.css({ opacity: 0, transition: 'opacity .25s' });
-                      setTimeout(function () { $row.remove(); }, 260);
-                      wpmp.showToast(resp.message || 'Deleted permanently.', 'success');
-                    }
-                  }).catch(function (err) { wpmp.showToast(err.message, 'error'); });
+                  .then(wpmp.reportMutation)
+                  .catch(function (err) { wpmp.showToast(err.message, 'error'); });
               });
             });
 
-            /* Restore all */
-            $(document).on('click.wpmpRecovery', '.wpmp-restore-all-btn', function () {
-              var $btn = $(this).prop('disabled', true);
-              wpmp.api('media/trashed?per_page=500').then(function (data) {
-                var ids = (data.items || []).map(function (i) { return parseInt(i.attachment_id, 10); });
-                if (!ids.length) { $btn.prop('disabled', false); return; }
-                wpmp.api('media/restore', { method: 'POST', body: JSON.stringify({ ids: ids }) })
-                  .then(function (resp) {
-                    if (resp.success) {
-                      wpmp.showToast(resp.message || 'All files restored.', 'success');
-                      wpmp.renderContent();
-                    }
-                  }).catch(function (err) { wpmp.showToast(err.message, 'error'); $btn.prop('disabled', false); });
-              });
-            });
+            $(document).on('click.wpmpRecovery', '.wpmp-restore-all-btn', wpmp.restoreAllTrashed);
 
-            /* Empty trash */
             $(document).on('click.wpmpRecovery', '.wpmp-empty-trash-btn', function () {
-              wpmp.api('media/trashed?per_page=500').then(function (data) {
-                var items2 = data.items || [];
-                if (!items2.length) { wpmp.showToast(s.trashEmpty || 'Trash is already empty.', 'info'); return; }
-                var ids = items2.map(function (i) { return parseInt(i.attachment_id, 10); });
-                var totalSz = items2.reduce(function (a, i) { return a + parseInt(i.file_size || 0, 10); }, 0);
+              wpmp.fetchAllTrash().then(function (items) {
+                if (!items.length) { wpmp.showToast(s.trashEmpty || 'Trash is already empty.', 'info'); return; }
+                var ids = items.map(function (item) { return parseInt(item.attachment_id, 10); });
+                var totalSz = items.reduce(function (sum, item) { return sum + (parseInt(item.file_size, 10) || 0); }, 0);
                 wpmp.showConfirmModal(ids, totalSz, 'delete', function () {
                   wpmp.api('media/delete', { method: 'POST', body: JSON.stringify({ ids: ids }) })
-                    .then(function (resp) {
-                      if (resp.success) {
-                        wpmp.showToast(resp.message || 'Trash emptied.', 'success');
-                        wpmp.renderContent();
-                      }
-                    }).catch(function (err) { wpmp.showToast(err.message, 'error'); });
+                    .then(wpmp.reportMutation)
+                    .catch(function (err) { wpmp.showToast(err.message, 'error'); });
                 });
-              });
+              }).catch(function (err) { wpmp.showToast(err.message, 'error'); });
             });
 
             /* Load more */
@@ -1112,7 +1183,8 @@
         var recentDays = parseInt(settings.recent_upload_days, 10);
         if (isNaN(recentDays)) recentDays = 30;
         var skipRecent = settings.skip_recent !== false;
-        var trashDays = parseInt(settings.trash_retention_days, 10) || 30;
+        var trashDays = parseInt(settings.trash_retention_days, 10);
+        if (isNaN(trashDays)) trashDays = 30;
         var scanWoo = settings.scan_woocommerce !== false;
 
         $ph.replaceWith(
@@ -1130,16 +1202,17 @@
           '<p class="card-desc">' + wpmp.esc(s.scanSettingsDesc || 'Control what MediaPurge scans and how') + '</p>' +
           wpmp.buildToggleRow('skip-recent', s.skipRecentUploads || 'Skip files newer than 30 days', s.skipRecentDesc || 'Protect recently uploaded files from being flagged as unused.', skipRecent) +
           wpmp.buildToggleRow('scan-woo', s.scanWoo || 'Scan WooCommerce galleries', s.scanWooDesc || 'Count images in WooCommerce product galleries as in use. When off, images that are only in a product gallery can be listed as unused.', scanWoo) +
-          wpmp.buildToggleRow('page-builders', s.proPageBuilders || 'Page builder scanning', s.proBuildersDesc || 'Detect images inside Elementor, Divi, WPBakery, and Beaver Builder.', false, true) +
-          wpmp.buildToggleRow('scheduled-scan', s.proScheduledClean || 'Scheduled weekly scan', s.proScheduledDesc || 'Automatically scan your media library every 7 days.', false, true) +
+          '<p class="card-desc" style="margin-top:14px">' + wpmp.esc(s.builderSettingsNote || 'Checks for detected supported page builders run automatically. See scan coverage in Scanner.') + '</p>' +
           '<div class="wpmp-settings-field" style="margin-top:16px">' +
           '<label for="wpmp-trash-days">' + wpmp.esc(s.autoTrashLabel || 'Auto-purge trash after') + '</label>' +
           '<select id="wpmp-trash-days" class="wpmp-setting" data-key="trash_retention_days">' +
           '<option value="30"' + (trashDays === 30 ? ' selected' : '') + '>30 days (recommended)</option>' +
           '<option value="14"' + (trashDays === 14 ? ' selected' : '') + '>14 days</option>' +
           '<option value="60"' + (trashDays === 60 ? ' selected' : '') + '>60 days</option>' +
-          '<option value="365"' + (trashDays >= 365 ? ' selected' : '') + '>Never (manual only)</option>' +
+          '<option value="0"' + (trashDays === 0 ? ' selected' : '') + '>' + wpmp.esc(s.noPluginAutoPurge || 'Disable Media Purge auto-purge') + '</option>' +
+          ([0, 14, 30, 60].indexOf(trashDays) === -1 ? '<option value="' + trashDays + '" selected>' + trashDays + ' days</option>' : '') +
           '</select>' +
+          '<p class="card-desc" style="margin-top:6px">' + wpmp.esc(s.trashDaysHelp || 'WordPress trash cleanup may expire files sooner.') + '</p>' +
           '</div>' +
           '</div>' +
 
@@ -1177,22 +1250,6 @@
           '</div>' +
           '</div>' +
 
-          /* Pro Features card (full width) */
-          ('<div class="wpmp-settings-card full-width">' +
-            '<div style="display:flex;justify-content:space-between;align-items:flex-start">' +
-            '<div><h3 style="margin-bottom:4px">' + wpmp.esc(s.upcomingFeaturesTitle || 'Upcoming Features') + '</h3>' +
-            '<p class="card-desc">' + wpmp.esc(s.upcomingFeaturesDesc || 'Duplicate merge, virtual folders, scheduled auto-cleanup, and advanced analytics are in development.') + '</p></div>' +
-            '<span class="wpmp-tag-soon" style="font-size:11px;padding:4px 12px">' + wpmp.esc(s.comingSoon || 'Coming Soon') + '</span>' +
-            '</div>' +
-            '<div class="wpmp-pro-features">' +
-            wpmp.buildProFeatureCard(icons.copy, s.proDupMerge || 'Duplicate Merge', s.proDupMergeDesc || 'One-click duplicate consolidation') +
-            wpmp.buildProFeatureCard(icons.folder, s.proVirtFolders || 'Folder Organizer', s.proFoldersDesc2 || 'Virtual folders for your library') +
-            wpmp.buildProFeatureCard(icons.calendar, s.proScheduledClean || 'Auto-Schedule', s.proScheduledDesc || 'Scheduled scans + email reports') +
-            wpmp.buildProFeatureCard(icons.zap, s.proAnalytics || 'Advanced Analytics', s.proAnalyticsDesc || 'Cost estimator + 90-day trends') +
-            '</div>' +
-            '<p style="font-size:12px;color:var(--wpmp-gray5);margin:12px 0 0;text-align:center">' + wpmp.esc(s.comingSoonNote || 'These features are in development and will be available in a future release.') + '</p>' +
-            '</div>') +
-
           '</div>' +
           '</div>'
         );
@@ -1200,11 +1257,11 @@
         /* Toggle switch events */
         $('.wpmp-toggle').on('click', function () {
           if ($(this).hasClass('disabled')) return;
-          $(this).toggleClass('on');
+          $(this).toggleClass('on').attr('aria-checked', $(this).hasClass('on') ? 'true' : 'false');
         });
 
         /* Exclude tag toggle events */
-        $(document).on('click', '.wpmp-exclude-tag', function () {
+        $('.wpmp-settings').on('click', '.wpmp-exclude-tag', function () {
           $(this).toggleClass('active');
         });
 
@@ -1214,26 +1271,12 @@
       });
     },
 
-    buildToggleRow: function (id, label, desc, isOn, isPrOnly) {
+    buildToggleRow: function (id, label, desc, isOn) {
       return '<div class="wpmp-toggle-row">' +
-        '<div class="wpmp-toggle-info">' +
-        '<div class="wpmp-toggle-label"><span>' + wpmp.esc(label) + '</span>' +
-        (isPrOnly ? ' <span class="wpmp-tag-soon" style="font-size:9px;padding:1px 5px">' + wpmp.esc(s.comingSoon || 'Soon') + '</span>' : '') +
-        '</div>' +
-        '<div class="wpmp-toggle-desc">' + wpmp.esc(desc) + '</div>' +
-        '</div>' +
-        '<button type="button" class="wpmp-toggle' + (isOn && !isPrOnly ? ' on' : '') + (isPrOnly ? ' disabled' : '') + '" data-toggle="' + id + '" aria-label="' + wpmp.esc(label) + '"' + (isPrOnly ? ' disabled style="opacity:.5;cursor:not-allowed"' : '') + '>' +
-        '<div class="wpmp-toggle-knob"></div>' +
-        '</button>' +
-        '</div>';
-    },
-
-    buildProFeatureCard: function (svgIcon, title, desc) {
-      return '<div class="wpmp-pro-feature-card">' +
-        '<span class="wpmp-tag-soon" style="margin-bottom:8px;display:inline-flex;font-size:9px;padding:1px 5px">' + wpmp.esc(s.comingSoon || 'Soon') + '</span>' +
-        '<div class="title">' + wpmp.esc(title) + '</div>' +
-        '<p class="desc">' + wpmp.esc(desc) + '</p>' +
-        '</div>';
+        '<div class="wpmp-toggle-info"><div class="wpmp-toggle-label"><span>' + wpmp.esc(label) + '</span></div>' +
+        '<div class="wpmp-toggle-desc">' + wpmp.esc(desc) + '</div></div>' +
+        '<button type="button" class="wpmp-toggle' + (isOn ? ' on' : '') + '" data-toggle="' + id + '" role="switch" aria-checked="' + !!isOn + '" aria-label="' + wpmp.esc(label) + '">' +
+        '<div class="wpmp-toggle-knob"></div></button></div>';
     },
 
     saveSettings: function () {
@@ -1380,22 +1423,16 @@
 
         '<div class="wpmp-about-grid">' +
 
-        /* What is in the free version */
-        aboutSection('checkCircle', 'What You Get — Free, Forever',
-          '<p style="font-size:12px;color:var(--wpmp-gray5);margin:0 0 10px">Everything below is included in the free version. No account, no upsells, no limits on core features.</p>' +
+        /* Free edition: only shipped functionality. */
+        aboutSection('checkCircle', s.aboutFreeTitle || 'What you get — Free',
+          '<p>' + wpmp.esc(s.aboutFreeIntro || 'No account required, no artificial scan or file limits.') + '</p>' +
           aboutList([
-            'Scan all posts, pages, widgets & theme customizer',
-            'Scan Elementor, Divi, WPBakery & Beaver Builder page builders',
-            'Scan WooCommerce product galleries (if WooCommerce is active)',
-            'See exactly where each file is used before you decide',
-            'Safely move unused files to trash — always one click to review first',
-            'Restore any trashed file from the Recovery tab (30-day window)',
-            'Whitelist files you always want to keep',
-            'Export unused file list as CSV',
-            'Recent upload protection — new files are never flagged by mistake',
-            'Storage analytics & largest files breakdown',
-          ]),
-          'safety'
+            s.aboutFreeScan || 'Scan supported WordPress content, metadata and integrations',
+            s.aboutFreeReview || 'Review candidates, original previews and detected usage',
+            s.aboutFreeRecovery || 'Trash selected files, restore before expiry, or keep files excluded',
+            s.aboutFreeDuplicates || 'View exact duplicate groups without automatic deletion',
+            s.aboutFreeExport || 'CSV export, storage overview and largest files',
+          ]), 'safety'
         ) +
 
         /* Safety-First Philosophy */
@@ -1430,16 +1467,13 @@
           ])
         ) +
 
-        /* Coming Soon */
-        aboutSection('clock', 'Coming in Future Releases',
-          '<p style="font-size:12px;color:var(--wpmp-gray5);margin:0 0 10px">These features are in active development and will be released for free or as an optional paid add-on. We will always be transparent about what is paid.</p>' +
-          aboutList([
-            'Scheduled automatic scan & cleanup',
-            'Virtual folder organizer for your media library',
-            'Duplicate file detection & merge',
-            'Advanced storage analytics with cost estimator',
-            'Bulk image compression',
-          ])
+        /* Product direction, not a purchase or an availability promise. */
+        aboutSection('clock', s.aboutProTitle || 'Future optional Pro edition',
+          '<p>' + wpmp.esc(s.aboutProDesc || 'We plan to offer deeper reference scanning for complex sites and filesystem audits as optional professional tools. Pro is not available yet. The existing free cleanup workflow and integrations remain free.') + '</p>'
+        ) +
+        aboutSection('shield', s.aboutPrivacyTitle || 'Privacy and optional connection',
+          '<p>' + wpmp.esc(s.aboutPrivacy || 'Cleanup works locally without an account. Connecting to Freemius is optional; see its consent screen and privacy policy for details.') + '</p>' +
+          '<a href="https://freemius.com/privacy/" target="_blank" rel="noopener noreferrer">' + wpmp.esc(s.aboutPrivacyLink || 'Freemius privacy policy') + '</a>'
         ) +
 
         /* Support */
@@ -1559,7 +1593,7 @@
             '<p class="wpmp-wizard-desc">' + wpmp.esc(s.wizardWelcomeDesc || 'Let\'s take 30 seconds to set up 2 key preferences for your site.') + '</p>' +
             '<div class="wpmp-wizard-features">' +
             '<div class="wpmp-wizard-feature">' + icon('checkCircle', 16) + '<span>' + wpmp.esc(s.wizardFeature1 || 'Scans posts, pages, widgets & page builders') + '</span></div>' +
-            '<div class="wpmp-wizard-feature">' + icon('checkCircle', 16) + '<span>' + wpmp.esc(s.wizardFeature2 || 'Nothing is deleted until you confirm') + '</span></div>' +
+            '<div class="wpmp-wizard-feature">' + icon('checkCircle', 16) + '<span>' + wpmp.esc(s.wizardFeature2 || 'Scanning does not remove files') + '</span></div>' +
             '<div class="wpmp-wizard-feature">' + icon('checkCircle', 16) + '<span>' + wpmp.esc(s.wizardFeature3 || 'All trashed files are recoverable for 30 days') + '</span></div>' +
             '</div>';
         } else if (wizardStep === 2) {
@@ -1596,7 +1630,7 @@
             '<option value="14"' + (wizardData.trash_retention_days === 14 ? ' selected' : '') + '>14 days</option>' +
             '<option value="30"' + (wizardData.trash_retention_days === 30 ? ' selected' : '') + '>30 days (recommended)</option>' +
             '<option value="60"' + (wizardData.trash_retention_days === 60 ? ' selected' : '') + '>60 days</option>' +
-            '<option value="365"' + (wizardData.trash_retention_days >= 365 ? ' selected' : '') + '>Never auto-delete</option>' +
+            '<option value="0"' + (wizardData.trash_retention_days === 0 ? ' selected' : '') + '>' + wpmp.esc(s.noPluginAutoPurge || 'Disable Media Purge auto-purge') + '</option>' +
             '</select></div>' +
             wooRow +
             '<p class="wpmp-wizard-hint">' + wpmp.esc(s.wizardTrashHint || '30 days gives you a comfortable window to recover anything accidentally trashed.') + '</p>';
@@ -1659,7 +1693,9 @@
   };
 
   $(document).ready(function () {
-    if (typeof wpmpAdmin !== 'undefined') {
+    // Freemius can render its consent page at the same WordPress admin URL.
+    // Only initialize our dashboard (including its setup wizard) on our own view.
+    if (typeof wpmpAdmin !== 'undefined' && $('#wpmp-root').length) {
       wpmp.init();
     }
   });

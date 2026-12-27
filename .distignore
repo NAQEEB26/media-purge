@@ -1,5 +1,5 @@
 # Excluded from the WordPress.org package (rsync).
-# Shipped: plugin PHP, assets/css, assets/js, languages, uninstall.php,
+# Shipped: plugin PHP, assets/css, assets/js, languages, vendor SDK,
 # readme.txt, and LICENSE.
 
 /.git
@@ -12,13 +12,13 @@
 /.idea
 
 /tests
+/scripts
 /phpcs.xml
 /phpcs.xml.dist
 /phpunit.xml
 /phpunit.xml.dist
 /composer.json
 /composer.lock
-/vendor
 /package.json
 /package-lock.json
 /yarn.lock

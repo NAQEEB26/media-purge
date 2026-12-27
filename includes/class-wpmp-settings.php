@@ -40,7 +40,12 @@ class WPMP_Settings {
 	public static function get_all() {
 		$saved = get_option( self::OPTION_KEY, '' );
 		$data  = is_string( $saved ) ? json_decode( $saved, true ) : $saved;
-		return wp_parse_args( is_array( $data ) ? $data : array(), self::$defaults );
+		$settings = wp_parse_args( is_array( $data ) ? $data : array(), self::$defaults );
+		// The old UI used 365 as its "Never" sentinel. Honor that choice.
+		if ( 365 === (int) $settings['trash_retention_days'] ) {
+			$settings['trash_retention_days'] = 0;
+		}
+		return $settings;
 	}
 
 	/**

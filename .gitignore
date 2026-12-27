@@ -21,3 +21,6 @@ deploy-to-wporg.ps1
 node_modules/
 *.log
 *.zip
+
+# Composer dependencies (installed during packaging)
+/vendor/

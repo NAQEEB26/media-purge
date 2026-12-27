@@ -1,0 +1,17 @@
+{
+  "name": "media-purge/media-purge",
+  "description": "Media Purge WordPress plugin",
+  "type": "wordpress-plugin",
+  "license": "GPL-2.0-or-later",
+  "require": {
+    "php": ">=7.4",
+    "freemius/wordpress-sdk": "2.13.5"
+  },
+  "config": {
+    "allow-plugins": false,
+    "sort-packages": true,
+    "platform": {
+      "php": "7.4.0"
+    }
+  }
+}

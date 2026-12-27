@@ -44,6 +44,14 @@ jobs:
           fi
           echo "VERSION=${version}" >> "$GITHUB_ENV"
 
+      - name: Install and verify SDK
+        run: |
+          composer install --no-dev --prefer-dist --no-interaction --no-plugins --no-scripts
+          test -f vendor/autoload.php
+          test -f vendor/freemius/wordpress-sdk/start.php
+          grep -Eq "'is_premium'[[:space:]]*=>[[:space:]]*false," media-purge.php
+          grep -Eq "'has_paid_plans'[[:space:]]*=>[[:space:]]*false," media-purge.php
+
       - name: Deploy
         uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # 2.3.0
         env:

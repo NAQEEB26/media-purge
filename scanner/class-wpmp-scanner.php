@@ -148,19 +148,42 @@ class WPMP_Scanner {
 		$cutoff_date   = strtotime( "-{$recent_days} days" );
 		$unused_count  = 0;
 		$exclude_types = array_map( 'strtolower', (array) WPMP_Settings::get( 'exclude_file_types', array() ) );
+		// Multiple attachment records may point to the same physical upload.
+		// Such records are not independently removable copies.
+		$shared_files = $wpdb->get_col(
+			"SELECT pm.meta_value FROM {$wpdb->postmeta} pm
+			INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+			WHERE pm.meta_key = '_wp_attached_file' AND pm.meta_value != ''
+			AND p.post_type = 'attachment'
+			GROUP BY pm.meta_value HAVING COUNT(DISTINCT pm.post_id) > 1"
+		);
+		$shared_files = array_fill_keys( (array) $shared_files, true );
 
-		// Preserve whitelisted IDs — these are NEVER cleared.
+
+		// Keep recovery and whitelist records across scans. Remove only stale
+		// recovery records for posts that no longer exist in WordPress trash.
+		$wpdb->query(
+			"DELETE r FROM {$table_results} r
+			LEFT JOIN {$wpdb->posts} p ON p.ID = r.attachment_id
+			WHERE r.status = 'trashed'
+			AND ( p.ID IS NULL OR p.post_type != 'attachment' OR p.post_status != 'trash' )"
+		);
+
+		// Older scans could create duplicate whitelist rows. Retain one record
+		// per attachment before refreshing the scan.
+		$wpdb->query(
+			"DELETE r1 FROM {$table_results} r1
+			INNER JOIN {$table_results} r2 ON r2.attachment_id = r1.attachment_id
+			AND r2.status = 'whitelisted' AND r2.id < r1.id
+			WHERE r1.status = 'whitelisted'"
+		);
+
 		$whitelist_rows  = $wpdb->get_col( $wpdb->prepare( "SELECT attachment_id FROM {$table_results} WHERE status = %s", 'whitelisted' ) );
 		$whitelisted_ids = array_map( 'absint', array_filter( (array) $whitelist_rows ) );
 
-		// Delete only non-whitelisted previous results. This protects data if the scan
-		// fails partway through — whitelisted items survive and old results remain until
-		// replaced, preventing a complete data wipe on crash.
+		// Replace scan results, never the recovery ledger or whitelist.
 		$wpdb->query(
-			$wpdb->prepare(
-				"DELETE FROM {$table_results} WHERE status != %s",
-				'whitelisted'
-			)
+			"DELETE FROM {$table_results} WHERE status NOT IN ('whitelisted', 'trashed')"
 		);
 
 		foreach ( $attachments as $index => $attachment_id ) {
@@ -168,6 +191,11 @@ class WPMP_Scanner {
 			if ( 0 === $index % 5 || $index === $total - 1 ) {
 				$progress = $total > 0 ? 60 + (int) ( ( $index + 1 ) / $total * 40 ) : 100;
 				set_transient( 'wpmp_scan_progress', min( $progress, 100 ), 3600 );
+			}
+
+			// An attachment may have been trashed after the initial ID query.
+			if ( 'attachment' !== get_post_type( $attachment_id ) || 'trash' === get_post_status( $attachment_id ) ) {
+				continue;
 			}
 
 			$file_path = get_attached_file( $attachment_id );
@@ -196,6 +224,16 @@ class WPMP_Scanner {
 				$used_in[] = array(
 					'type'  => 'whitelisted',
 					'label' => 'Whitelisted by user',
+				);
+			}
+
+			// Shared stored attachment path must not be cleaned independently.
+			$attached_path = (string) get_post_meta( $attachment_id, '_wp_attached_file', true );
+			if ( ! $is_used && isset( $shared_files[ $attached_path ] ) ) {
+				$is_used   = true;
+				$used_in[] = array(
+					'type'  => 'shared_file',
+					'label' => __( 'Another attachment shares this file path', 'media-purge' ),
 				);
 			}
 
@@ -258,19 +296,29 @@ class WPMP_Scanner {
 				$unused_count++;
 			}
 
-			$wpdb->insert(
-				$table_results,
-				array(
-					'attachment_id' => $attachment_id,
-					'file_path'     => substr( $file_path, 0, 512 ),
-					'file_size'     => (int) $file_size,
-					'mime_type'     => substr( $mime_type, 0, 100 ),
-					'status'        => $status,
-					'used_in'       => wp_json_encode( $used_in ),
-					'file_hash'     => md5_file( $file_path ),
-				),
-				array( '%d', '%s', '%d', '%s', '%s', '%s', '%s' )
+			$data = array(
+				'attachment_id' => $attachment_id,
+				'file_path'     => substr( $file_path, 0, 512 ),
+				'file_size'     => (int) $file_size,
+				'mime_type'     => substr( $mime_type, 0, 100 ),
+				'status'        => $status,
+				'used_in'       => wp_json_encode( $used_in ),
+				'file_hash'     => md5_file( $file_path ),
 			);
+			$formats = array( '%d', '%s', '%d', '%s', '%s', '%s', '%s' );
+
+			if ( 'whitelisted' === $status ) {
+				// Update the preserved record, rather than inserting another one.
+				$wpdb->update(
+					$table_results,
+					$data,
+					array( 'attachment_id' => $attachment_id, 'status' => 'whitelisted' ),
+					$formats,
+					array( '%d', '%s' )
+				);
+			} else {
+				$wpdb->insert( $table_results, $data, $formats );
+			}
 		}
 
 		// Update scan log.
@@ -291,6 +339,27 @@ class WPMP_Scanner {
 		set_transient( 'wpmp_scan_phase', 'done', 60 );
 		delete_transient( 'wpmp_scan_running' );
 		delete_transient( 'wpmp_scan_progress' );
+	}
+
+	/**
+	 * Recheck exact stored attachment ownership before a destructive action.
+	 * This is not a comprehensive filesystem or offloaded-media audit.
+	 *
+	 * @param int $attachment_id Attachment.
+	 * @return bool
+	 */
+	public static function shares_attached_path( $attachment_id ) {
+		global $wpdb;
+		$path = (string) get_post_meta( $attachment_id, '_wp_attached_file', true );
+		if ( '' === $path ) {
+			return false;
+		}
+		return (bool) $wpdb->get_var( $wpdb->prepare(
+			"SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id
+			WHERE p.post_type = 'attachment' AND p.ID != %d AND pm.meta_key = '_wp_attached_file' AND pm.meta_value = %s LIMIT 1",
+			$attachment_id,
+			$path
+		) );
 	}
 
 	/**

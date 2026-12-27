@@ -55,7 +55,7 @@ class WPMP_REST_API {
 
 		register_rest_route(
 			WPMP_REST_NAMESPACE,
-			'/media/unused',
+			'/media/(?P<status>unused|used)',
 			array(
 				'methods'             => 'GET',
 				'callback'            => array( $this, 'get_unused_media' ),
@@ -254,7 +254,7 @@ class WPMP_REST_API {
 		if ( ! is_array( $ids ) ) {
 			return array();
 		}
-		return array_map( 'absint', array_filter( $ids ) );
+		return array_values( array_unique( array_filter( array_map( 'absint', $ids ) ) ) );
 	}
 
 	/**
@@ -328,6 +328,7 @@ class WPMP_REST_API {
 				array(
 					'running'  => false,
 					'last_run' => $last_run,
+					'coverage' => $this->get_scan_coverage(),
 					'progress' => 0,
 					'phase'    => '',
 					'error'    => __( 'The background scan could not start. Your server may be blocking requests to itself (loopback requests). Please check Tools > Site Health or ask your host.', 'media-purge' ),
@@ -340,10 +341,43 @@ class WPMP_REST_API {
 			array(
 				'running'  => (bool) $running,
 				'last_run' => $last_run,
+				'coverage' => $this->get_scan_coverage(),
 				'progress' => $running ? (int) get_transient( 'wpmp_scan_progress' ) : 100,
 				'phase'    => $running ? (string) get_transient( 'wpmp_scan_phase' ) : 'done',
 			),
 			200
+		);
+	}
+
+	/**
+	 * Current scanner configuration, not a guarantee of complete detection.
+	 * This uses the same builder detector and WooCommerce setting as the scan.
+	 *
+	 * @return array
+	 */
+	private function get_scan_coverage() {
+		require_once WPMP_PLUGIN_DIR . 'scanner/class-wpmp-pagebuilder-scanner.php';
+
+		$builder_names = array(
+			'elementor' => 'Elementor',
+			'divi'      => 'Divi',
+			'wpbakery'  => 'WPBakery',
+			'beaver'    => 'Beaver Builder',
+		);
+		$builders = array();
+		foreach ( WPMP_PageBuilder_Scanner::detect_active_builders() as $builder ) {
+			if ( isset( $builder_names[ $builder ] ) ) {
+				$builders[] = $builder_names[ $builder ];
+			}
+		}
+
+		return array(
+			'builders'             => $builders,
+			'woocommerce_active'    => class_exists( 'WooCommerce' ),
+			'woocommerce_galleries' => (bool) WPMP_Settings::get( 'scan_woocommerce', true ),
+			'skip_recent'          => (bool) WPMP_Settings::get( 'skip_recent', true ),
+			'recent_upload_days'    => (int) WPMP_Settings::get( 'recent_upload_days', 30 ),
+			'excluded_file_types'   => array_values( array_map( 'strval', (array) WPMP_Settings::get( 'exclude_file_types', array() ) ) ),
 		);
 	}
 
@@ -484,8 +518,9 @@ class WPMP_REST_API {
 
 		// Build a fully parameterised query using wpdb::prepare().
 		// All LIKE patterns come from a hardcoded allowlist — never from user input.
-		$where_sql = "WHERE status = 'unused'";
-		$args      = array();
+		$status    = 'used' === $request->get_param( 'status' ) ? 'used' : 'unused';
+		$where_sql = 'WHERE status = %s';
+		$args      = array( $status );
 
 		if ( $type ) {
 			if ( 'image' === $type ) {
@@ -526,7 +561,7 @@ class WPMP_REST_API {
 		$args[]  = $per_page;
 		$args[]  = $offset;
 		$results = $wpdb->get_results(
-			$wpdb->prepare( "SELECT * FROM {$table} {$where_sql} ORDER BY file_size DESC LIMIT %d OFFSET %d", $args ),
+			$wpdb->prepare( "SELECT * FROM {$table} {$where_sql} ORDER BY file_size DESC, attachment_id DESC LIMIT %d OFFSET %d", $args ),
 			ARRAY_A
 		);
 
@@ -534,6 +569,7 @@ class WPMP_REST_API {
 			$att_id                = (int) $row['attachment_id'];
 			$row['thumbnail_url']  = wp_get_attachment_image_url( $att_id, 'thumbnail' );
 			$row['attachment_url'] = wp_get_attachment_url( $att_id );
+			$row['preview_url']    = wp_get_original_image_url( $att_id ) ?: $row['attachment_url'];
 			$row['filename']       = basename( $row['file_path'] );
 
 			// Decode and enrich "Used In" data with post titles/edit links.
@@ -569,14 +605,14 @@ class WPMP_REST_API {
 
 		$total = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$table} WHERE status = %s",
+				"SELECT COUNT(*) FROM {$table} r INNER JOIN {$wpdb->posts} p ON p.ID = r.attachment_id WHERE r.status = %s AND p.post_type = 'attachment' AND p.post_status = 'trash'",
 				'trashed'
 			)
 		);
 
 		$results = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT * FROM {$table} WHERE status = 'trashed' ORDER BY trashed_date DESC LIMIT %d OFFSET %d",
+				"SELECT r.* FROM {$table} r INNER JOIN {$wpdb->posts} p ON p.ID = r.attachment_id WHERE r.status = 'trashed' AND p.post_type = 'attachment' AND p.post_status = 'trash' ORDER BY r.trashed_date DESC, r.attachment_id DESC LIMIT %d OFFSET %d",
 				$per_page,
 				$offset
 			),
@@ -587,6 +623,7 @@ class WPMP_REST_API {
 			$att_id                = (int) $row['attachment_id'];
 			$row['thumbnail_url']  = wp_get_attachment_image_url( $att_id, 'thumbnail' );
 			$row['attachment_url'] = wp_get_attachment_url( $att_id );
+			$row['preview_url']    = wp_get_original_image_url( $att_id ) ?: $row['attachment_url'];
 			$row['filename']       = basename( $row['file_path'] );
 			$row['used_in_data']   = $this->enrich_used_in( $row['used_in'] );
 			unset( $row['used_in'] );
@@ -613,6 +650,15 @@ class WPMP_REST_API {
 	public function trash_media( $request ) {
 		global $wpdb;
 
+		if ( get_transient( 'wpmp_scan_running' ) ) {
+			return new WP_Error( 'wpmp_scan_running', __( 'Wait for the scan to finish before changing media.', 'media-purge' ), array( 'status' => 409 ) );
+		}
+
+		// WordPress would delete the post immediately instead of trashing it.
+		if ( ! EMPTY_TRASH_DAYS ) {
+			return new WP_Error( 'wpmp_trash_disabled', __( 'WordPress trash is disabled. Enable trash before cleaning media so files remain recoverable.', 'media-purge' ), array( 'status' => 409 ) );
+		}
+
 		$params = $request->get_json_params();
 		$ids    = ! empty( $params['ids'] ) ? $this->sanitize_id_array( $params['ids'] ) : $this->sanitize_id_array( (array) $request->get_param( 'ids' ) );
 		$table  = $wpdb->prefix . 'wpmp_scan_results';
@@ -627,9 +673,8 @@ class WPMP_REST_API {
 			);
 		}
 
-		$trashed   = 0;
-		$saved     = 0;
-		$succeeded = 0;
+		$trashed_ids = array();
+		$potential   = 0;
 
 		foreach ( $ids as $attachment_id ) {
 			$attachment_id = absint( $attachment_id );
@@ -645,17 +690,24 @@ class WPMP_REST_API {
 				ARRAY_A
 			);
 
-			if ( ! $row ) {
+			$post = get_post( $attachment_id );
+			if ( ! $row || ! $post || 'attachment' !== $post->post_type || 'trash' === $post->post_status || ! current_user_can( 'delete_post', $attachment_id ) ) {
+				continue;
+			}
+
+			// Protect against older duplicate rows or a keep action after the scan.
+			$protected = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE attachment_id = %d AND status IN ('whitelisted','used','trashed') LIMIT 1", $attachment_id ) );
+			if ( $protected || WPMP_Scanner::shares_attached_path( $attachment_id ) ) {
 				continue;
 			}
 
 			$trash_result = wp_trash_post( $attachment_id );
-			$saved       += (int) $row['file_size'];
-			$trashed++;
-
-			if ( $trash_result && ! is_wp_error( $trash_result ) ) {
-				++$succeeded;
+			if ( ! $trash_result || is_wp_error( $trash_result ) || 'trash' !== get_post_status( $attachment_id ) ) {
+				continue;
 			}
+
+			$trashed_ids[] = $attachment_id;
+			$potential    += (int) $row['file_size'];
 
 			$wpdb->update(
 				$table,
@@ -669,7 +721,8 @@ class WPMP_REST_API {
 			);
 		}
 
-		if ( $succeeded >= 1 ) {
+		$trashed = count( $trashed_ids );
+		if ( $trashed >= 1 ) {
 			/**
 			 * Fires after at least one attachment was moved to trash without an error.
 			 *
@@ -677,22 +730,27 @@ class WPMP_REST_API {
 			 *
 			 * @param int $succeeded Number of attachments trashed successfully.
 			 */
-			do_action( 'wpmp_cleanup_succeeded', $succeeded );
+			do_action( 'wpmp_cleanup_succeeded', $trashed );
 		}
 
 		return new WP_REST_Response(
 			array(
-				'success' => true,
-				'trashed' => $trashed,
-				'saved'   => $saved,
-				'message' => sprintf(
-				 /* translators: 1: number of files, 2: size saved */
-					__( '%1$d file(s) moved to trash. %2$s freed.', 'media-purge' ),
-					$trashed,
-					size_format( $saved )
-				),
+				'success'          => $trashed > 0,
+				'trashed'          => $trashed,
+				'trashed_ids'      => $trashed_ids,
+				'skipped'          => count( $ids ) - $trashed,
+				'saved'            => 0,
+				'potential_savings' => $potential,
+				'message'          => $trashed > 0
+					? sprintf(
+						/* translators: 1: number of files, 2: potential size to reclaim */
+						__( '%1$d file(s) moved to trash. %2$s may be reclaimed after permanent deletion.', 'media-purge' ),
+						$trashed,
+						size_format( $potential )
+					)
+					: __( 'No files were moved to trash. Review the current scan results and try again.', 'media-purge' ),
 			),
-			200
+			$trashed > 0 ? 200 : 409
 		);
 	}
 
@@ -704,6 +762,10 @@ class WPMP_REST_API {
 	 */
 	public function restore_media( $request ) {
 		global $wpdb;
+
+		if ( get_transient( 'wpmp_scan_running' ) ) {
+			return new WP_Error( 'wpmp_scan_running', __( 'Wait for the scan to finish before changing media.', 'media-purge' ), array( 'status' => 409 ) );
+		}
 
 		$params = $request->get_json_params();
 		$ids    = ! empty( $params['ids'] ) ? $this->sanitize_id_array( $params['ids'] ) : $this->sanitize_id_array( (array) $request->get_param( 'ids' ) );
@@ -728,36 +790,36 @@ class WPMP_REST_API {
 			}
 
 			$post = get_post( $attachment_id );
-			if ( ! $post || 'trash' !== $post->post_status ) {
+			$tracked = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE attachment_id = %d AND status = 'trashed' LIMIT 1", $attachment_id ) );
+			if ( ! $tracked || ! $post || 'attachment' !== $post->post_type || 'trash' !== $post->post_status || ! current_user_can( 'delete_post', $attachment_id ) ) {
 				continue;
 			}
 
-			wp_untrash_post( $attachment_id );
-			$restored++;
+			$result = wp_untrash_post( $attachment_id );
+			$restored_post = get_post( $attachment_id );
+			if ( ! $result || is_wp_error( $result ) || ! $restored_post || 'trash' === $restored_post->post_status ) {
+				continue;
+			}
 
-			$wpdb->update(
-				$table,
-				array(
-					'status'       => 'unused',
-					'trashed_date' => null,
-				),
-				array( 'attachment_id' => $attachment_id ),
-				array( '%s', '%s' ),
-				array( '%d' )
-			);
+			++$restored;
+			// A restored attachment needs a new scan before it is a candidate again.
+			$wpdb->delete( $table, array( 'attachment_id' => $attachment_id, 'status' => 'trashed' ), array( '%d', '%s' ) );
 		}
 
 		return new WP_REST_Response(
 			array(
-				'success'  => true,
+				'success'  => $restored > 0,
 				'restored' => $restored,
-				'message'  => sprintf(
-				 /* translators: %d: number of files */
-					__( '%d file(s) restored.', 'media-purge' ),
-					$restored
-				),
+				'skipped'  => count( $ids ) - $restored,
+				'message'  => $restored > 0
+					? sprintf(
+						/* translators: %d: number of files */
+						__( '%d file(s) restored. Rescan before cleaning again.', 'media-purge' ),
+						$restored
+					)
+					: __( 'No files were restored. They may no longer be in trash, or restoration was blocked.', 'media-purge' ),
 			),
-			200
+			$restored > 0 ? 200 : 409
 		);
 	}
 
@@ -769,6 +831,10 @@ class WPMP_REST_API {
 	 */
 	public function delete_media( $request ) {
 		global $wpdb;
+
+		if ( get_transient( 'wpmp_scan_running' ) ) {
+			return new WP_Error( 'wpmp_scan_running', __( 'Wait for the scan to finish before changing media.', 'media-purge' ), array( 'status' => 409 ) );
+		}
 
 		$params = $request->get_json_params();
 		$ids    = ! empty( $params['ids'] ) ? $this->sanitize_id_array( $params['ids'] ) : $this->sanitize_id_array( (array) $request->get_param( 'ids' ) );
@@ -801,30 +867,45 @@ class WPMP_REST_API {
 				ARRAY_A
 			);
 
-			if ( ! $row ) {
+			$post = get_post( $attachment_id );
+			if ( ! $row || ! $post || 'attachment' !== $post->post_type || 'trash' !== $post->post_status || ! current_user_can( 'delete_post', $attachment_id ) ) {
 				continue;
 			}
 
-			wp_delete_attachment( $attachment_id, true );
-			$freed += (int) $row['file_size'];
-			$deleted++;
+			if ( WPMP_Scanner::shares_attached_path( $attachment_id ) ) {
+				continue;
+			}
+
+			$file = get_attached_file( $attachment_id );
+			$size = $file && is_file( $file ) ? (int) filesize( $file ) : 0;
+			$result = wp_delete_attachment( $attachment_id, true );
+			if ( ! $result || is_wp_error( $result ) || get_post( $attachment_id ) ) {
+				continue;
+			}
+			clearstatcache( true, (string) $file );
+			if ( $size > 0 && ! is_file( $file ) ) {
+				$freed += $size;
+			}
+			++$deleted;
 
 			$wpdb->delete( $table, array( 'attachment_id' => $attachment_id ), array( '%d' ) );
 		}
 
 		return new WP_REST_Response(
 			array(
-				'success' => true,
+				'success' => $deleted > 0,
 				'deleted' => $deleted,
+				'skipped' => count( $ids ) - $deleted,
 				'freed'   => $freed,
-				'message' => sprintf(
-				 /* translators: 1: number of files, 2: size freed */
-					__( '%1$d file(s) permanently deleted. %2$s freed.', 'media-purge' ),
-					$deleted,
-					size_format( $freed )
-				),
+				'message' => $deleted > 0
+					? sprintf(
+						/* translators: %d: number of attachments */
+						__( '%d attachment(s) permanently deleted.', 'media-purge' ),
+						$deleted
+					)
+					: __( 'No attachments were permanently deleted. Check their current trash status.', 'media-purge' ),
 			),
-			200
+			$deleted > 0 ? 200 : 409
 		);
 	}
 
@@ -836,6 +917,10 @@ class WPMP_REST_API {
 	 */
 	public function whitelist_media( $request ) {
 		global $wpdb;
+
+		if ( get_transient( 'wpmp_scan_running' ) ) {
+			return new WP_Error( 'wpmp_scan_running', __( 'Wait for the scan to finish before changing media.', 'media-purge' ), array( 'status' => 409 ) );
+		}
 
 		$params = $request->get_json_params();
 		$ids    = ! empty( $params['ids'] ) ? $this->sanitize_id_array( $params['ids'] ) : $this->sanitize_id_array( (array) $request->get_param( 'ids' ) );
@@ -859,18 +944,24 @@ class WPMP_REST_API {
 				continue;
 			}
 
-			$updated = $wpdb->update(
-				$table,
-				array( 'status' => 'whitelisted' ),
-				array( 'attachment_id' => $attachment_id ),
-				array( '%s' ),
-				array( '%d' )
-			);
-
-			if ( $updated ) {
-				$whitelisted++;
+			$post = get_post( $attachment_id );
+			if ( ! $post || 'attachment' !== $post->post_type || 'trash' === $post->post_status ) {
+				continue;
+			}
+			$existing = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE attachment_id = %d LIMIT 1", $attachment_id ) );
+			if ( $existing ) {
+				$updated = $wpdb->update(
+					$table,
+					array( 'status' => 'whitelisted', 'trashed_date' => null ),
+					array( 'attachment_id' => $attachment_id ),
+					array( '%s', '%s' ),
+					array( '%d' )
+				);
+				if ( false !== $updated ) {
+					++$whitelisted;
+				}
 			} else {
-				$wpdb->insert(
+				$inserted = $wpdb->insert(
 					$table,
 					array(
 						'attachment_id' => $attachment_id,
@@ -880,21 +971,24 @@ class WPMP_REST_API {
 					),
 					array( '%d', '%s', '%d', '%s' )
 				);
-				$whitelisted++;
+				if ( false !== $inserted ) {
+					++$whitelisted;
+				}
 			}
 		}
 
 		return new WP_REST_Response(
 			array(
-				'success'     => true,
+				'success'     => $whitelisted > 0,
 				'whitelisted' => $whitelisted,
+				'skipped'     => count( $ids ) - $whitelisted,
 				'message'     => sprintf(
 				 /* translators: %d: number of files */
 					__( '%d file(s) whitelisted.', 'media-purge' ),
 					$whitelisted
 				),
 			),
-			200
+			$whitelisted > 0 ? 200 : 409
 		);
 	}
 
@@ -909,21 +1003,28 @@ class WPMP_REST_API {
 
 		$table = $wpdb->prefix . 'wpmp_scan_results';
 
-		$total_size   = (int) $wpdb->get_var( "SELECT COALESCE(SUM(file_size), 0) FROM {$table}" );
-		$total_count  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
-		$unused_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE status = 'unused'" );
-		$unused_size  = (int) $wpdb->get_var(
+		$total_size     = (int) $wpdb->get_var( "SELECT COALESCE(SUM(file_size), 0) FROM {$table}" );
+		$recorded_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+		// The current Media Library and scan result population are different: scan
+		// results omit excluded types and unavailable originals, but may retain trash.
+		$library_count  = (int) $wpdb->get_var(
+			$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status != %s", 'attachment', 'trash' )
+		);
+		$total_count   = $recorded_count;
+		$unused_count  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE status = 'unused'" );
+		$unused_size   = (int) $wpdb->get_var(
 			$wpdb->prepare( "SELECT COALESCE(SUM(file_size), 0) FROM {$table} WHERE status = %s", 'unused' )
 		);
 
-		// Pre-scan fallback.
+		// Preserve the legacy total_count response for existing API consumers.
 		if ( 0 === $total_count ) {
 			$total_count = (int) $wpdb->get_var(
 				$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s", 'attachment' )
 			);
 		}
 
-		// Storage breakdown by mime type group.
+		// Recorded file sizes remain on disk while attachments are in recoverable trash.
+		// Keep the same population in totals and the type breakdown.
 		$type_rows = $wpdb->get_results(
 			"SELECT
 				CASE
@@ -936,7 +1037,6 @@ class WPMP_REST_API {
 				COUNT(*) AS cnt,
 				COALESCE(SUM(file_size), 0) AS total_size
 			 FROM {$table}
-			 WHERE status != 'trashed'
 			 GROUP BY type_group",
 			ARRAY_A
 		);
@@ -951,12 +1051,14 @@ class WPMP_REST_API {
 
 		return new WP_REST_Response(
 			array(
-				'total_size'   => $total_size,
-				'total_count'  => $total_count,
-				'unused_count' => $unused_count,
-				'unused_size'  => $unused_size,
-				'by_type'      => $by_type,
-				'last_scan'    => get_option( 'wpmp_scan_last_run', null ),
+				'total_size'     => $total_size,
+				'total_count'    => $total_count,
+				'library_count'  => $library_count,
+				'recorded_count' => $recorded_count,
+				'unused_count'   => $unused_count,
+				'unused_size'    => $unused_size,
+				'by_type'        => $by_type,
+				'last_scan'      => get_option( 'wpmp_scan_last_run', null ),
 			),
 			200
 		);
@@ -990,6 +1092,7 @@ class WPMP_REST_API {
 			$att_id                = (int) $row['attachment_id'];
 			$row['thumbnail_url']  = wp_get_attachment_image_url( $att_id, 'thumbnail' );
 			$row['attachment_url'] = wp_get_attachment_url( $att_id );
+			$row['preview_url']    = wp_get_original_image_url( $att_id ) ?: $row['attachment_url'];
 			$row['filename']       = basename( $row['file_path'] );
 		}
 
@@ -1025,7 +1128,7 @@ class WPMP_REST_API {
 			if ( 'recent_upload_days' === $key ) {
 				$update[ $key ] = min( 90, max( 0, absint( $params[ $key ] ) ) );
 			} elseif ( 'trash_retention_days' === $key ) {
-				$update[ $key ] = min( 365, max( 7, absint( $params[ $key ] ) ) );
+				$update[ $key ] = 0 === (int) $params[ $key ] ? 0 : min( 364, max( 7, absint( $params[ $key ] ) ) );
 			} elseif ( 'batch_size' === $key ) {
 				$update[ $key ] = min( 500, max( 50, absint( $params[ $key ] ) ) );
 			} elseif ( 'scan_woocommerce' === $key || 'skip_recent' === $key || 'wizard_seen' === $key ) {
@@ -1051,55 +1154,84 @@ class WPMP_REST_API {
 	public function get_duplicates( $request ) {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'wpmp_scan_results';
-
-		$groups = $wpdb->get_results(
-			"SELECT file_hash, GROUP_CONCAT(attachment_id) as ids, COUNT(*) as cnt, SUM(file_size) as total_size
-			FROM {$table}
-			WHERE file_hash != '' AND status IN ('used','unused')
-			GROUP BY file_hash
-			HAVING cnt > 1
-			ORDER BY total_size DESC",
-			ARRAY_A
+		$table    = $wpdb->prefix . 'wpmp_scan_results';
+		$page     = max( 1, (int) $request->get_param( 'page' ) );
+		$per_page = min( 100, max( 1, (int) ( $request->get_param( 'per_page' ) ?: 20 ) ) );
+		$offset   = ( $page - 1 ) * $per_page;
+		// The scan's recorded hashes are a review aid, not deletion authority.
+		$where = "FROM {$table} r INNER JOIN {$wpdb->posts} p ON p.ID = r.attachment_id
+			WHERE r.file_hash != '' AND r.status IN ('used','unused','whitelisted')
+			AND p.post_type = 'attachment' AND p.post_status != 'trash'";
+		$total = (int) $wpdb->get_var(
+			"SELECT COUNT(*) FROM (SELECT r.file_hash {$where} GROUP BY r.file_hash
+			HAVING COUNT(DISTINCT r.attachment_id) > 1) groups_count"
+		);
+		$groups = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT r.file_hash {$where} GROUP BY r.file_hash
+				HAVING COUNT(DISTINCT r.attachment_id) > 1
+				ORDER BY SUM(r.file_size) DESC, r.file_hash ASC LIMIT %d OFFSET %d",
+				$per_page,
+				$offset
+			)
 		);
 
 		$result = array();
-
-		foreach ( $groups as $row ) {
-			$ids          = array_map( 'absint', explode( ',', $row['ids'] ) );
-			$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+		foreach ( $groups as $hash ) {
 			$rows = $wpdb->get_results(
 				$wpdb->prepare(
-					"SELECT attachment_id, file_path, file_size FROM {$table} WHERE attachment_id IN ({$placeholders})",
-					...$ids
+					"SELECT r.attachment_id, r.file_path, r.file_size, r.status {$where}
+					AND r.file_hash = %s ORDER BY r.attachment_id ASC, r.id DESC",
+					$hash
 				),
 				ARRAY_A
 			);
 			$items = array();
-			foreach ( $rows as $r ) {
-				$items[] = array(
-					'attachment_id'  => (int) $r['attachment_id'],
-					'thumbnail_url'  => wp_get_attachment_image_url( $r['attachment_id'], 'thumbnail' ),
-					'attachment_url' => wp_get_attachment_url( $r['attachment_id'] ),
-					'filename'       => basename( $r['file_path'] ),
-					'file_size'      => (int) $r['file_size'],
+			$paths = array();
+			foreach ( $rows as $row ) {
+				$id = (int) $row['attachment_id'];
+				if ( isset( $items[ $id ] ) ) {
+					// A duplicate record must not inflate the group. Preserve a
+					// protective status if an older database contains conflicts.
+					if ( 'unused' !== $row['status'] ) {
+						$items[ $id ]['status'] = $row['status'];
+					}
+					continue;
+				}
+				$url = wp_get_attachment_url( $id );
+				$path = wp_normalize_path( (string) $row['file_path'] );
+				$size = (int) $row['file_size'];
+				$paths[ $path ] = $size;
+				$items[ $id ] = array(
+					'attachment_id'  => $id,
+					'thumbnail_url'  => wp_get_attachment_image_url( $id, 'thumbnail' ),
+					'attachment_url' => $url,
+					'preview_url'    => wp_get_original_image_url( $id ) ?: $url,
+					'filename'       => basename( $row['file_path'] ),
+					'file_size'      => $size,
+					'status'         => $row['status'],
 				);
 			}
-			$one_copy_size = ! empty( $items ) ? (int) $items[0]['file_size'] : 0;
-
+			if ( count( $items ) < 2 ) {
+				continue;
+			}
+			$total_size = array_sum( $paths );
 			$result[] = array(
-				'file_hash'  => $row['file_hash'],
-				'count'      => (int) $row['cnt'],
-				'total_size' => (int) $row['total_size'],
-				'savings'    => (int) $row['total_size'] - $one_copy_size,
-				'items'      => $items,
+				'file_hash'       => $hash,
+				'count'           => count( $items ),
+				'total_size'      => $total_size,
+				'savings'         => max( 0, $total_size - max( $paths ) ),
+				'shared_path'     => count( $paths ) < count( $items ),
+				'items'           => array_values( $items ),
 			);
 		}
 
 		return new WP_REST_Response(
 			array(
 				'groups'       => $result,
-				'total_groups' => count( $result ),
+				'total_groups' => $total,
+				'page'         => $page,
+				'total_pages'  => $total > 0 ? (int) ceil( $total / $per_page ) : 0,
 			),
 			200
 		);
@@ -1166,7 +1298,7 @@ class WPMP_REST_API {
 			'label'  => 'PHP Execution Time',
 			'status' => function_exists( 'set_time_limit' ) ? 'ok' : 'warning',
 			'note'   => function_exists( 'set_time_limit' )
-				? 'Execution time can be extended. Large media libraries will scan without timing out.'
+				? 'PHP execution time can be extended. Hosting limits can still interrupt large scans.'
 				: 'set_time_limit() is disabled on your server. Large scans may time out. Contact your hosting provider.',
 		);
 
@@ -1218,7 +1350,7 @@ class WPMP_REST_API {
 			'label'  => 'WooCommerce',
 			'status' => $woo_active ? 'ok' : 'info',
 			'note'   => $woo_active
-				? 'WooCommerce detected — product gallery images will be scanned.'
+				? ( WPMP_Settings::get( 'scan_woocommerce', true ) ? 'WooCommerce detected — product gallery scanning is enabled.' : 'WooCommerce detected — product gallery scanning is disabled.' )
 				: 'WooCommerce not active. Product gallery scanning is not needed.',
 		);
 

@@ -1,0 +1,104 @@
+name: Plugin package checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feat/freemius-foundation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-password
+          MYSQL_DATABASE: wpmp_test
+          MYSQL_USER: wpmp_ci
+          MYSQL_PASSWORD: ci-only-password
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=5s --health-timeout=5s --health-retries=15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Validate dependency manifest
+        run: composer validate --no-check-lock
+      - name: PHP syntax check
+        run: |
+          find admin includes scanner languages -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          php -l media-purge.php
+          php -l scripts/smoke-media.php
+          php -l scripts/smoke-compatibility.php
+      - name: JavaScript syntax and admin boot scope checks
+        run: |
+          node --check assets/js/admin.js
+          node scripts/smoke-admin-boot.js
+      - name: Build test ZIP
+        run: bash scripts/build-plugin.sh
+      - name: Validate package
+        run: |
+          unzip -t media-purge.zip
+          unzip -Z1 media-purge.zip | grep -Fx 'media-purge/vendor/freemius/wordpress-sdk/start.php'
+          unzip -Z1 media-purge.zip | grep -Fx 'media-purge/vendor/autoload.php'
+          unzip -Z1 media-purge.zip | grep -Fx 'media-purge/includes/class-wpmp-uninstaller.php'
+          if unzip -Z1 media-purge.zip | grep -Fx 'media-purge/uninstall.php'; then exit 1; fi
+      - name: Prepare installable staging artifact
+        run: unzip -q media-purge.zip -d "$RUNNER_TEMP/wpmp-package"
+      - name: Upload staging package
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-purge-staging
+          path: ${{ runner.temp }}/wpmp-package/
+          if-no-files-found: error
+      - name: Test on disposable WordPress installation
+        run: bash scripts/smoke-wordpress.sh
+      - name: Preserve test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-purge-test-package
+          path: media-purge.zip
+          if-no-files-found: error
+
+  minimum:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-password
+          MYSQL_DATABASE: wpmp_test
+          MYSQL_USER: wpmp_ci
+          MYSQL_PASSWORD: ci-only-password
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=5s --health-timeout=5s --health-retries=15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Configure PHP 7.4
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a
+        with:
+          php-version: '7.4'
+          extensions: mysqli, mbstring, curl, zip, gd
+          coverage: none
+          tools: composer:v2
+      - name: Confirm declared PHP floor
+        run: php -r 'if (PHP_MAJOR_VERSION !== 7 || PHP_MINOR_VERSION !== 4) exit(1);'
+      - name: PHP 7.4 syntax and dependency checks
+        run: |
+          find admin includes scanner languages -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          php -l media-purge.php
+          php -l scripts/smoke-media.php
+          bash scripts/build-plugin.sh
+          composer check-platform-reqs --no-dev
+      - name: Test the declared WordPress floor
+        env:
+          WPMP_TEST_WORDPRESS: '5.8'
+          WPMP_TEST_BASIC_ONLY: '1'
+        run: bash scripts/smoke-wordpress.sh
