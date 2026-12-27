@@ -49,12 +49,27 @@ $post = wp_insert_post( array(
 	'post_content' => '<img class="wp-image-' . $used . '" src="' . esc_url( wp_get_attachment_url( $used ) ) . '" alt="">',
 ), true );
 wpmp_ci_assert( is_int( $post ) && $post > 0, 'Fixture post creation failed' );
-WPMP_Settings::update( array( 'skip_recent' => false ) );
+// An excluded image remains in the Media Library but has no scan record.
+$excluded_upload = wp_upload_bits( 'fixture-excluded.gif', null, base64_decode( 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' ) );
+wpmp_ci_assert( empty( $excluded_upload['error'] ), 'Excluded image fixture upload failed' );
+$excluded = wp_insert_attachment( array(
+	'post_title' => 'fixture-excluded',
+	'post_mime_type' => 'image/gif',
+	'post_status' => 'inherit',
+), $excluded_upload['file'], 0, true );
+wpmp_ci_assert( is_int( $excluded ) && $excluded > 0, 'Excluded image fixture attachment failed' );
+$pre_scan_stats = wpmp_ci_rest( 'GET', '/storage/stats' )->get_data();
+WPMP_Settings::update( array( 'skip_recent' => false, 'exclude_file_types' => array( 'gif' ) ) );
 WPMP_Scanner::run();
 $table = $wpdb->prefix . 'wpmp_scan_results';
 $status = static function( $id ) use ( $wpdb, $table ) {
 	return $wpdb->get_var( $wpdb->prepare( "SELECT status FROM {$table} WHERE attachment_id = %d LIMIT 1", $id ) );
 };
+$post_scan_stats = wpmp_ci_rest( 'GET', '/storage/stats' )->get_data();
+wpmp_ci_assert( $status( $excluded ) === null && get_post( $excluded ) && is_file( get_attached_file( $excluded ) ), 'Excluded image was indexed or altered' );
+wpmp_ci_assert( $post_scan_stats['library_count'] === $pre_scan_stats['library_count'], 'Scanning changed the current Media Library count' );
+wpmp_ci_assert( $post_scan_stats['library_count'] > $post_scan_stats['recorded_count'], 'Excluded attachment was not separated from indexed records' );
+wpmp_ci_assert( $post_scan_stats['recorded_count'] === array_sum( array_column( $post_scan_stats['by_type'], 'count' ) ), 'Recorded count and storage breakdown disagree' );
 wpmp_ci_assert( $status( $used ) === 'used', 'Referenced attachment not protected' );
 wpmp_ci_assert( $status( $unused ) === 'unused', 'Unused fixture not detected' );
 wpmp_ci_assert( $status( $protected ) === 'unused', 'Unattached fixture not detected' );
@@ -101,6 +116,8 @@ wpmp_ci_assert( $trashed->get_status() === 200 && $trashed->get_data()['trashed'
 wpmp_ci_assert( get_post_status( $used ) !== 'trash' && get_post_status( $protected ) !== 'trash', 'Protected media moved to trash' );
 wpmp_ci_assert( get_post_status( $unused ) === 'trash' && is_file( $file ), 'Trash was not reversible' );
 $storage_after_trash = wpmp_ci_rest( 'GET', '/storage/stats' )->get_data();
+wpmp_ci_assert( $storage_after_trash['library_count'] === $storage_before_trash['library_count'] - 1, 'Current Media Library count did not reflect trash' );
+wpmp_ci_assert( $storage_after_trash['recorded_count'] === $storage_before_trash['recorded_count'], 'Trash unexpectedly removed a recoverable scan record' );
 wpmp_ci_assert( $storage_after_trash['total_size'] === $storage_before_trash['total_size'], 'Trash incorrectly reduced recorded storage' );
 wpmp_ci_assert( array_sum( array_column( $storage_after_trash['by_type'], 'size' ) ) === $storage_after_trash['total_size'], 'Storage breakdown excludes files still on disk' );
 wpmp_ci_assert( $storage_after_trash['unused_count'] === $storage_before_trash['unused_count'] - 1, 'Trashed file remains a review candidate' );

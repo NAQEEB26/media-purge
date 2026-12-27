@@ -1003,14 +1003,20 @@ class WPMP_REST_API {
 
 		$table = $wpdb->prefix . 'wpmp_scan_results';
 
-		$total_size   = (int) $wpdb->get_var( "SELECT COALESCE(SUM(file_size), 0) FROM {$table}" );
-		$total_count  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
-		$unused_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE status = 'unused'" );
-		$unused_size  = (int) $wpdb->get_var(
+		$total_size     = (int) $wpdb->get_var( "SELECT COALESCE(SUM(file_size), 0) FROM {$table}" );
+		$recorded_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+		// The current Media Library and scan result population are different: scan
+		// results omit excluded types and unavailable originals, but may retain trash.
+		$library_count  = (int) $wpdb->get_var(
+			$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status != %s", 'attachment', 'trash' )
+		);
+		$total_count   = $recorded_count;
+		$unused_count  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE status = 'unused'" );
+		$unused_size   = (int) $wpdb->get_var(
 			$wpdb->prepare( "SELECT COALESCE(SUM(file_size), 0) FROM {$table} WHERE status = %s", 'unused' )
 		);
 
-		// Pre-scan fallback.
+		// Preserve the legacy total_count response for existing API consumers.
 		if ( 0 === $total_count ) {
 			$total_count = (int) $wpdb->get_var(
 				$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s", 'attachment' )
@@ -1045,12 +1051,14 @@ class WPMP_REST_API {
 
 		return new WP_REST_Response(
 			array(
-				'total_size'   => $total_size,
-				'total_count'  => $total_count,
-				'unused_count' => $unused_count,
-				'unused_size'  => $unused_size,
-				'by_type'      => $by_type,
-				'last_scan'    => get_option( 'wpmp_scan_last_run', null ),
+				'total_size'     => $total_size,
+				'total_count'    => $total_count,
+				'library_count'  => $library_count,
+				'recorded_count' => $recorded_count,
+				'unused_count'   => $unused_count,
+				'unused_size'    => $unused_size,
+				'by_type'        => $by_type,
+				'last_scan'      => get_option( 'wpmp_scan_last_run', null ),
 			),
 			200
 		);

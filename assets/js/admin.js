@@ -211,7 +211,7 @@
       });
 
       var centerText = '<text x="' + cx + '" y="' + (cy - 4) + '" text-anchor="middle" style="font-size:17px;font-weight:700;fill:#0B1D35;font-family:\'DM Mono\',monospace">' + wpmp.formatBytes(totalSize) + '</text>' +
-        '<text x="' + cx + '" y="' + (cy + 14) + '" text-anchor="middle" style="font-size:10px;fill:#94A3B8;font-family:\'DM Sans\',sans-serif">used</text>';
+        '<text x="' + cx + '" y="' + (cy + 14) + '" text-anchor="middle" style="font-size:10px;fill:#94A3B8;font-family:\'DM Sans\',sans-serif">' + wpmp.esc(s.recordedStorage || 'recorded') + '</text>';
 
       var svg = '<svg width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '" class="wpmp-ring-svg" role="img" aria-label="' + wpmp.esc(s.storageBreakdown || 'Storage breakdown') + '">' + circlesSvg + centerText + '</svg>';
 
@@ -300,12 +300,15 @@
         var scanStatus = results[0] || {};
         var stats = results[1] || {};
         var largestFiles = (results[2] && results[2].items) ? results[2].items : [];
-        var totalCount = parseInt(stats.total_count, 10) || 0;
+        var totalCount = parseInt(stats.library_count == null ? stats.total_count : stats.library_count, 10) || 0;
         var unusedCount = parseInt(stats.unused_count, 10) || 0;
         var totalSize = parseInt(stats.total_size, 10) || 0;
         var unusedSize = parseInt(stats.unused_size, 10) || 0;
         var byType = stats.by_type || {};
         var lastScan = stats.last_scan;
+        var countSub = lastScan && stats.recorded_count != null
+          ? (s.scanRecords || '%d scan records (incl. trash)').replace('%d', String(parseInt(stats.recorded_count, 10) || 0))
+          : (s.mediaItems || 'media items');
 
         $ph.replaceWith(
           '<div class="wpmp-dashboard wpmp-fade-up">' +
@@ -317,9 +320,9 @@
 
           /* Stat cards row */
           '<div class="wpmp-stat-cards">' +
-          wpmp.buildStatCard(s.totalMedia || 'Total Files', totalCount, s.mediaItems || 'in media library', 'blue', icons.image) +
+          wpmp.buildStatCard(s.totalMedia || 'Media Library', totalCount, countSub, 'blue', icons.image) +
           wpmp.buildStatCard(s.unusedFiles || 'Review Candidates', unusedCount, wpmp.formatBytes(unusedSize) + ' ' + (s.candidateStorage || 'candidate storage'), 'red', icons.xCircle) +
-          wpmp.buildStatCard(s.recordedMediaSize || 'Recorded Media Size', wpmp.formatBytes(totalSize), s.storageBasis || 'Attachment file sizes, including trash', 'blue', icons.cloud) +
+          wpmp.buildStatCard(s.recordedMediaSize || 'Recorded Media Size', wpmp.formatBytes(totalSize), s.storageBasis || 'Indexed file sizes, including recoverable trash', 'blue', icons.cloud) +
           wpmp.buildStatCard(s.potentialSavings || 'Potential Savings', '~' + wpmp.formatBytes(unusedSize), s.savingsCondition || 'If eligible candidates are permanently deleted', 'green', icons.receipt) +
           '</div>' +
 
@@ -680,7 +683,7 @@
         '<div class="wpmp-media-meta">' +
         '<span class="size">' + wpmp.formatBytes(size) + '</span>' +
         '<span class="dot"></span>' +
-        '<span class="date">' + wpmp.esc(dateStr) + '</span>' +
+        (dateStr ? '<span class="date">' + wpmp.esc((s.scannedOn || 'Scanned:') + ' ' + dateStr) + '</span>' : '') +
         wpmp.previewLink(item) +
         '</div>' +
         (readOnly ? '<details><summary>' + wpmp.esc(s.usedIn || 'Detected usage / protection') + '</summary>' + (usage ? '<ul>' + usage + '</ul>' : '<p>' + wpmp.esc(s.usedViewNote || 'Read-only scan results; reasons reflect detected references or protections.') + '</p>') + '</details>' : '') +

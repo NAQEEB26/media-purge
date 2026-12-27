@@ -190,7 +190,7 @@ class WPMP_Admin {
 					'recentDaysHelp'          => __( 'Files uploaded within this period are protected from being flagged as unused. This prevents newly uploaded files from being incorrectly marked.', 'media-purge' ),
 					'trashDaysHelp'           => __( 'WordPress trash cleanup may expire files sooner, even if Media Purge auto-purge is disabled.', 'media-purge' ),
 					/* Additional UI strings for full i18n */
-					'totalMedia'              => __( 'Total Media', 'media-purge' ),
+					'totalMedia'              => __( 'Media Library', 'media-purge' ),
 					'potentialSavings'        => __( 'Potential Savings', 'media-purge' ),
 					'storageBreakdown'        => __( 'Storage Breakdown', 'media-purge' ),
 					'rescan'                  => __( 'Re-scan', 'media-purge' ),
@@ -248,7 +248,11 @@ class WPMP_Admin {
 					'unusedFiles'             => __( 'Review Candidates', 'media-purge' ),
 					'candidateStorage'        => __( 'candidate storage', 'media-purge' ),
 					'recordedMediaSize'       => __( 'Recorded Media Size', 'media-purge' ),
-					'storageBasis'            => __( 'Attachment file sizes, including trash', 'media-purge' ),
+					'storageBasis'            => __( 'Indexed file sizes, including recoverable trash', 'media-purge' ),
+					'recordedStorage'         => __( 'recorded', 'media-purge' ),
+					/* translators: %d: number of recorded scan results. */
+					'scanRecords'             => __( '%d scan records (incl. trash)', 'media-purge' ),
+					'scannedOn'               => __( 'Scanned:', 'media-purge' ),
 					'savingsCondition'        => __( 'If eligible candidates are permanently deleted', 'media-purge' ),
 					'storageEstimateNote'     => __( 'Recorded attachment file sizes, including recoverable trash. This is not a full disk audit; shared file paths can be counted more than once.', 'media-purge' ),
 					'largestProtected'        => __( 'Detected or protected', 'media-purge' ),
