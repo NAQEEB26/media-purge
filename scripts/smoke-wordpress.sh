@@ -10,7 +10,7 @@ curl --fail --silent --show-error --location --retry 3 'https://github.com/wp-cl
 printf '%s  %s\n' '9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161' "$wpcli" | sha256sum -c -
 mkdir "$stage/wp"
 wp() { php "$wpcli" --path="$stage/wp" "$@"; }
-wp core download --version=6.9 --quiet
+wp core download --version=7.2 --quiet
 wp config create --dbname=wpmp_test --dbuser=wpmp_ci --dbpass=ci-only-password --dbhost=127.0.0.1:3306 --quiet
 wp core install --url=http://media-purge.test --title="Media Purge CI" --admin_user=ci-admin --admin_password="$(openssl rand -hex 16)" --admin_email=ci@example.test --skip-email --quiet
 
