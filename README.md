@@ -23,7 +23,7 @@
 - **Unused-media candidate scanner** — supported post content, metadata, widgets, Customizer, WooCommerce, Elementor, recognized Divi/WPBakery/Beaver Builder references, and Gutenberg
 - **Detected usage / protection view** — read-only reference and protection details, post edit links where available, original previews and scan coverage
 - **Trash & recovery** — configurable Media Purge retention (default 30 days), restore before plugin or WordPress expiry
-- **Storage analytics** — breakdown by file type and potential savings
+- **Storage analytics** — recorded attachment sizes by file type, including recoverable trash, with conditional savings estimates (not a full disk audit)
 - **Duplicate detection** — read-only grouping of matching MD5 hashes; matching is not proof of safe removal
 - **CSV export, type filters, whitelist, bulk actions**
 - **System status** — REST health, database tables, cron, environment checks
@@ -37,6 +37,21 @@ Core scan → review → trash → restore and existing integrations are **free*
 - WordPress **5.8+**
 - PHP **7.4+**
 - Single-site installs (multisite support planned)
+
+### Compatibility verification
+
+The release candidate's [disposable-site CI](https://github.com/NAQEEB26/media-purge/actions/runs/52171543087) validates the following specific paths, not every feature of these integrations:
+
+| Environment or integration | Verified fixture coverage |
+|---|---|
+| WordPress 5.8 / PHP 7.4.33 | Core upgrade, activation, uninstall, scan, trash and recovery smoke tests |
+| WordPress 7.2 / PHP 8.5.4 | Core smoke tests and the integration fixtures below |
+| Gutenberg | Core image attachment reference |
+| Elementor 4.4.4 | Classic image widget and background image references |
+| WooCommerce 11.4.1 | Featured and product gallery images, including gallery setting behavior |
+| Advanced Custom Fields 6.8.13.1 | Basic ACF image field saved by the real plugin |
+
+Existing readers for recognized Divi, WPBakery, Beaver Builder, gallery and generic metadata patterns are not a claim of exhaustive version-specific coverage. Keep uncertain files and verify staging pages. Dynamic Elementor fields, nested ACF Pro fields and filesystem/orphan reconciliation are not certified by these fixtures.
 
 ---
 
@@ -91,6 +106,8 @@ bash scripts/build-plugin.sh
 The package includes the generated `vendor/` directory, but not maintainer tooling. The Freemius SDK carries its own GPL-3.0-only license; Media Purge's own source remains GPL-2.0-or-later.
 
 Release gate: review the package-checks CI workflow, test the exact installable package on staging (including upgrade, scan coverage, protected/used view, CSV, duplicates, trash/rescan/restore, retention settings, and optional consent/skip), and verify the WordPress.org readme, privacy disclosure and version. Do not deploy until these checks pass.
+
+The Freemius SDK deliberately defaults to anonymous mode on recognized WordPress sandbox hosts such as TasteWP and InstaWP ([SDK 2.13.5 environment detection](https://github.com/Freemius/wordpress-sdk/blob/2.13.5/includes/entities/class-fs-site.php#L219-L244)). A successful free-mode test there does not establish that the interactive consent and connected-install flow work on a normal host. Test opt-in separately on a disposable non-playground WordPress installation with consent; do not disable the shipped anonymous-mode guard or force connection in production.
 
 Before any paid code is distributed, switch release packaging to the Freemius-generated free ZIP and verify that premium code is absent from WordPress.org distributions. The current SVN deploy job refuses to ship a build marked premium or with paid plans enabled. Do not publish an unprocessed premium source ZIP. Test activation, consent and skip, upgrades from 1.4.8, scan/trash/restore, deactivation and uninstall, and license transitions on disposable sites before release.
 

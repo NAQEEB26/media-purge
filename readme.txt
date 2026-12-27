@@ -38,7 +38,7 @@ Switch the Scanner to the read-only usage/protected view to review detected refe
 Files move to WordPress trash first and appear in Recovery. Rescanning preserves recovery records. Trash is retained according to your Media Purge settings (30 days by default), subject to WordPress trash cleanup. Trashing does not free disk space; permanent deletion is a separate operation.
 
 **Duplicate image finder (view)**
-Groups files that are byte-for-byte identical using MD5 hashing, regardless of filename, and shows storage wasted by each group. Duplicate viewing is read-only; there are no automatic merge or deletion actions.
+Groups attachment records with matching MD5 hashes, regardless of filename. A matching hash is a review signal, not proof that a copy is safe to remove or that its full size is reclaimable. Duplicate viewing is read-only; there are no automatic merge or deletion actions.
 
 **Elementor data in the free scan**
 The free scan reads Elementor image widgets, background images and gallery elements, so those images can show up as in use. The scanner also checks recognized references in detected Divi, WPBakery and Beaver Builder data. Coverage is not exhaustive; verify your pages and keep uncertain files.
@@ -50,13 +50,13 @@ Product featured images and product gallery images are recognized as in use; gal
 Mark candidates as Keep to exclude them from Media Purge cleanup. Use it for files loaded by a theme or plugin the scanner does not read.
 
 **Storage analytics**
-See media storage broken down by type (images, videos, audio, documents, other), with totals for media count, unused count, size and potential savings.
+View recorded attachment file sizes by type (images, videos, audio, documents, other), the number of review candidates, and estimated potential savings if eligible candidates are permanently deleted. Recoverable trash still counts toward recorded size. These scan-based estimates are not a full filesystem audit.
 
 **Filters, bulk actions and CSV export**
 Filter unused media by type, bulk trash or whitelist, and export the unused list to CSV. Large libraries load in pages with load-more pagination.
 
 **Built for live sites**
-The scanner is read-only while it runs. Scans work in small background batches to keep server load low. Nothing changes until you trash a file. A first-run setup wizard covers recent-upload protection, trash retention and WooCommerce scanning.
+The scanner is read-only while it runs. Scans work in small background batches to keep server load low. Scanning does not delete or modify media files. Reviewed files can be moved to trash and can expire automatically under your trash policy. A first-run setup wizard covers recent-upload protection, trash retention and WooCommerce scanning.
 
 = Who is it for? =
 
@@ -149,6 +149,7 @@ On deactivation, scheduled events are cleared and plugin tables are kept, so you
 * Improved: Free scan and review now show current coverage, original-file previews, a read-only detected usage/protected view, CSV export and exact duplicate groups.
 * Fixed: Trash and recovery records are preserved on rescan, operations report actual outcomes, and restored attachments require a new scan before cleanup.
 * Fixed: Shared physical file paths are protected from Media Purge cleanup. Backup and manual review remain essential.
+* Improved: Storage estimates distinguish review candidates from verified savings and keep recoverable trash in the file-type breakdown.
 * Fixed: Restore All and Empty Trash include all paginated recovery records; Settings and onboarding correctly support disabling Media Purge auto-purge. WordPress trash expiry still applies.
 * Improved: Settings and About show available free features without inactive premium controls. Optional Freemius connection and privacy disclosure; no account is required for free cleanup.
 * Compatibility: Tested on WordPress 7.2.
