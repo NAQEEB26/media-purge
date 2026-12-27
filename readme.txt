@@ -13,7 +13,7 @@ Find unused media, see where each file is used, trash safely with restore, and s
 
 == Description ==
 
-**Media Purge** is a free WordPress media library cleaner. It finds unused images and other media, shows a **Used In** list for every file, moves clutter into a recoverable trash, and groups exact duplicate images by MD5 hash.
+**Media Purge** is a free WordPress media library cleaner. It finds unused images and other media, shows a **Used In** list for every file, moves clutter into a recoverable trash, and groups recorded exact duplicate files by MD5 hash in the Duplicates tab. Matching hashes are not proof that a copy can be removed safely.
 
 Over time every WordPress site collects files nobody needs any more: old product photos, replaced banners, test uploads, and images left behind after deleted posts. They fill disk space, make backups larger, and make the Media Library harder to search. Deleting by hand is risky, because a file can look unused in the library while it still appears in post content, a product gallery, a widget, or Elementor data.
 

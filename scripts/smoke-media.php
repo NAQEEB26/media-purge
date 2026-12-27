@@ -36,6 +36,13 @@ $blocked = wpmp_ci_attachment( 'fixture-blocked' );
 $external = wpmp_ci_attachment( 'fixture-external-restore' );
 $to_delete = wpmp_ci_attachment( 'fixture-delete' );
 $file = get_attached_file( $unused );
+$shared = wpmp_ci_attachment( 'fixture-shared-source' );
+$shared_alias = wp_insert_attachment( array(
+	'post_title' => 'Shared physical-path alias',
+	'post_mime_type' => 'image/png',
+	'post_status' => 'inherit',
+), get_attached_file( $shared ), 0, true );
+wpmp_ci_assert( is_int( $shared_alias ) && $shared_alias > 0, 'Shared attachment fixture failed' );
 $post = wp_insert_post( array(
 	'post_title' => 'Synthetic reference',
 	'post_status' => 'publish',
@@ -51,12 +58,22 @@ $status = static function( $id ) use ( $wpdb, $table ) {
 wpmp_ci_assert( $status( $used ) === 'used', 'Referenced attachment not protected' );
 wpmp_ci_assert( $status( $unused ) === 'unused', 'Unused fixture not detected' );
 wpmp_ci_assert( $status( $protected ) === 'unused', 'Unattached fixture not detected' );
+wpmp_ci_assert( $status( $shared ) === 'used' && $status( $shared_alias ) === 'used', 'Shared physical attachment path was not protected' );
 $admin = get_current_user_id();
 wp_set_current_user( 0 );
 wpmp_ci_assert( wpmp_ci_rest( 'GET', '/media/duplicates' )->get_status() >= 400, 'Anonymous media endpoint accessible' );
 wp_set_current_user( $admin );
 $duplicates = wpmp_ci_rest( 'GET', '/media/duplicates' );
 wpmp_ci_assert( $duplicates->get_status() === 200 && $duplicates->get_data()['total_groups'] >= 1, 'Duplicate detection unavailable' );
+$shared_groups = array_filter( $duplicates->get_data()['groups'], static function( $group ) {
+	return $group['shared_path'];
+} );
+wpmp_ci_assert( count( $shared_groups ) >= 1, 'Duplicate viewer did not indicate shared paths' );
+$group = reset( $shared_groups );
+wpmp_ci_assert( count( array_unique( array_column( $group['items'], 'attachment_id' ) ) ) === $group['count'], 'Duplicate viewer contains repeated attachment records' );
+wpmp_ci_assert( ! empty( $group['items'][0]['preview_url'] ) && isset( $group['items'][0]['status'] ), 'Duplicate preview and status missing' );
+$wpdb->update( $table, array( 'status' => 'unused' ), array( 'attachment_id' => $shared ) );
+wpmp_ci_assert( wpmp_ci_rest( 'POST', '/media/trash', array( $shared ) )->get_status() === 409, 'Stale scan status authorized trashing shared file' );
 $whitelist = wpmp_ci_rest( 'POST', '/media/whitelist', array( $protected ) );
 wpmp_ci_assert( $whitelist->get_status() === 200 && $status( $protected ) === 'whitelisted', 'Whitelist failed' );
 $coverage = wpmp_ci_rest( 'GET', '/scan/status' )->get_data()['coverage'];

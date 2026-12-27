@@ -148,6 +148,17 @@ class WPMP_Scanner {
 		$cutoff_date   = strtotime( "-{$recent_days} days" );
 		$unused_count  = 0;
 		$exclude_types = array_map( 'strtolower', (array) WPMP_Settings::get( 'exclude_file_types', array() ) );
+		// Multiple attachment records may point to the same physical upload.
+		// Such records are not independently removable copies.
+		$shared_files = $wpdb->get_col(
+			"SELECT pm.meta_value FROM {$wpdb->postmeta} pm
+			INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+			WHERE pm.meta_key = '_wp_attached_file' AND pm.meta_value != ''
+			AND p.post_type = 'attachment'
+			GROUP BY pm.meta_value HAVING COUNT(DISTINCT pm.post_id) > 1"
+		);
+		$shared_files = array_fill_keys( (array) $shared_files, true );
+
 
 		// Keep recovery and whitelist records across scans. Remove only stale
 		// recovery records for posts that no longer exist in WordPress trash.
@@ -213,6 +224,16 @@ class WPMP_Scanner {
 				$used_in[] = array(
 					'type'  => 'whitelisted',
 					'label' => 'Whitelisted by user',
+				);
+			}
+
+			// Shared stored attachment path must not be cleaned independently.
+			$attached_path = (string) get_post_meta( $attachment_id, '_wp_attached_file', true );
+			if ( ! $is_used && isset( $shared_files[ $attached_path ] ) ) {
+				$is_used   = true;
+				$used_in[] = array(
+					'type'  => 'shared_file',
+					'label' => __( 'Another attachment shares this file path', 'media-purge' ),
 				);
 			}
 
@@ -318,6 +339,27 @@ class WPMP_Scanner {
 		set_transient( 'wpmp_scan_phase', 'done', 60 );
 		delete_transient( 'wpmp_scan_running' );
 		delete_transient( 'wpmp_scan_progress' );
+	}
+
+	/**
+	 * Recheck exact stored attachment ownership before a destructive action.
+	 * This is not a comprehensive filesystem or offloaded-media audit.
+	 *
+	 * @param int $attachment_id Attachment.
+	 * @return bool
+	 */
+	public static function shares_attached_path( $attachment_id ) {
+		global $wpdb;
+		$path = (string) get_post_meta( $attachment_id, '_wp_attached_file', true );
+		if ( '' === $path ) {
+			return false;
+		}
+		return (bool) $wpdb->get_var( $wpdb->prepare(
+			"SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id
+			WHERE p.post_type = 'attachment' AND p.ID != %d AND pm.meta_key = '_wp_attached_file' AND pm.meta_value = %s LIMIT 1",
+			$attachment_id,
+			$path
+		) );
 	}
 
 	/**

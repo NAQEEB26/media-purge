@@ -696,7 +696,7 @@ class WPMP_REST_API {
 
 			// Protect against older duplicate rows or a keep action after the scan.
 			$protected = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE attachment_id = %d AND status IN ('whitelisted','used','trashed') LIMIT 1", $attachment_id ) );
-			if ( $protected ) {
+			if ( $protected || WPMP_Scanner::shares_attached_path( $attachment_id ) ) {
 				continue;
 			}
 
@@ -868,6 +868,10 @@ class WPMP_REST_API {
 
 			$post = get_post( $attachment_id );
 			if ( ! $row || ! $post || 'attachment' !== $post->post_type || 'trash' !== $post->post_status || ! current_user_can( 'delete_post', $attachment_id ) ) {
+				continue;
+			}
+
+			if ( WPMP_Scanner::shares_attached_path( $attachment_id ) ) {
 				continue;
 			}
 
@@ -1140,55 +1144,84 @@ class WPMP_REST_API {
 	public function get_duplicates( $request ) {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'wpmp_scan_results';
-
-		$groups = $wpdb->get_results(
-			"SELECT file_hash, GROUP_CONCAT(attachment_id) as ids, COUNT(*) as cnt, SUM(file_size) as total_size
-			FROM {$table}
-			WHERE file_hash != '' AND status IN ('used','unused')
-			GROUP BY file_hash
-			HAVING cnt > 1
-			ORDER BY total_size DESC",
-			ARRAY_A
+		$table    = $wpdb->prefix . 'wpmp_scan_results';
+		$page     = max( 1, (int) $request->get_param( 'page' ) );
+		$per_page = min( 100, max( 1, (int) ( $request->get_param( 'per_page' ) ?: 20 ) ) );
+		$offset   = ( $page - 1 ) * $per_page;
+		// The scan's recorded hashes are a review aid, not deletion authority.
+		$where = "FROM {$table} r INNER JOIN {$wpdb->posts} p ON p.ID = r.attachment_id
+			WHERE r.file_hash != '' AND r.status IN ('used','unused','whitelisted')
+			AND p.post_type = 'attachment' AND p.post_status != 'trash'";
+		$total = (int) $wpdb->get_var(
+			"SELECT COUNT(*) FROM (SELECT r.file_hash {$where} GROUP BY r.file_hash
+			HAVING COUNT(DISTINCT r.attachment_id) > 1) groups_count"
+		);
+		$groups = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT r.file_hash {$where} GROUP BY r.file_hash
+				HAVING COUNT(DISTINCT r.attachment_id) > 1
+				ORDER BY SUM(r.file_size) DESC, r.file_hash ASC LIMIT %d OFFSET %d",
+				$per_page,
+				$offset
+			)
 		);
 
 		$result = array();
-
-		foreach ( $groups as $row ) {
-			$ids          = array_map( 'absint', explode( ',', $row['ids'] ) );
-			$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+		foreach ( $groups as $hash ) {
 			$rows = $wpdb->get_results(
 				$wpdb->prepare(
-					"SELECT attachment_id, file_path, file_size FROM {$table} WHERE attachment_id IN ({$placeholders})",
-					...$ids
+					"SELECT r.attachment_id, r.file_path, r.file_size, r.status {$where}
+					AND r.file_hash = %s ORDER BY r.attachment_id ASC, r.id DESC",
+					$hash
 				),
 				ARRAY_A
 			);
 			$items = array();
-			foreach ( $rows as $r ) {
-				$items[] = array(
-					'attachment_id'  => (int) $r['attachment_id'],
-					'thumbnail_url'  => wp_get_attachment_image_url( $r['attachment_id'], 'thumbnail' ),
-					'attachment_url' => wp_get_attachment_url( $r['attachment_id'] ),
-					'filename'       => basename( $r['file_path'] ),
-					'file_size'      => (int) $r['file_size'],
+			$paths = array();
+			foreach ( $rows as $row ) {
+				$id = (int) $row['attachment_id'];
+				if ( isset( $items[ $id ] ) ) {
+					// A duplicate record must not inflate the group. Preserve a
+					// protective status if an older database contains conflicts.
+					if ( 'unused' !== $row['status'] ) {
+						$items[ $id ]['status'] = $row['status'];
+					}
+					continue;
+				}
+				$url = wp_get_attachment_url( $id );
+				$path = wp_normalize_path( (string) $row['file_path'] );
+				$size = (int) $row['file_size'];
+				$paths[ $path ] = $size;
+				$items[ $id ] = array(
+					'attachment_id'  => $id,
+					'thumbnail_url'  => wp_get_attachment_image_url( $id, 'thumbnail' ),
+					'attachment_url' => $url,
+					'preview_url'    => wp_get_original_image_url( $id ) ?: $url,
+					'filename'       => basename( $row['file_path'] ),
+					'file_size'      => $size,
+					'status'         => $row['status'],
 				);
 			}
-			$one_copy_size = ! empty( $items ) ? (int) $items[0]['file_size'] : 0;
-
+			if ( count( $items ) < 2 ) {
+				continue;
+			}
+			$total_size = array_sum( $paths );
 			$result[] = array(
-				'file_hash'  => $row['file_hash'],
-				'count'      => (int) $row['cnt'],
-				'total_size' => (int) $row['total_size'],
-				'savings'    => (int) $row['total_size'] - $one_copy_size,
-				'items'      => $items,
+				'file_hash'       => $hash,
+				'count'           => count( $items ),
+				'total_size'      => $total_size,
+				'savings'         => max( 0, $total_size - max( $paths ) ),
+				'shared_path'     => count( $paths ) < count( $items ),
+				'items'           => array_values( $items ),
 			);
 		}
 
 		return new WP_REST_Response(
 			array(
 				'groups'       => $result,
-				'total_groups' => count( $result ),
+				'total_groups' => $total,
+				'page'         => $page,
+				'total_pages'  => $total > 0 ? (int) ceil( $total / $per_page ) : 0,
 			),
 			200
 		);

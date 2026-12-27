@@ -89,6 +89,14 @@ class WPMP_Admin {
 					'recovery'                => __( 'Recovery', 'media-purge' ),
 					'settings'                => __( 'Settings', 'media-purge' ),
 					'duplicates'              => __( 'Duplicates', 'media-purge' ),
+					'duplicateWarning'        => __( 'Matching file hashes do not mean a copy is safe to delete. Review references in Scanner and keep uncertain files. This view does not merge or delete files.', 'media-purge' ),
+					'duplicateShared'         => __( 'Some attachments share a recorded file path. Do not delete these as if they were separate physical copies.', 'media-purge' ),
+					'duplicateUsed'           => __( 'Reference detected or protected', 'media-purge' ),
+					'duplicateCandidate'      => __( 'No reference found', 'media-purge' ),
+					'duplicateKept'           => __( 'Kept by user', 'media-purge' ),
+					'duplicateReview'         => __( 'Open Scanner', 'media-purge' ),
+					'duplicateRecords'        => __( 'matching attachment records', 'media-purge' ),
+					'duplicateScanFirst'      => __( 'Run a scan to find exact duplicates in the media library.', 'media-purge' ),
 					'scanning'                => __( 'Scanning…', 'media-purge' ),
 					'scanQueued'              => __( 'Scan queued, starting shortly…', 'media-purge' ),
 					'scanComplete'            => __( 'Scan complete', 'media-purge' ),
@@ -146,7 +154,7 @@ class WPMP_Admin {
 					'scannerDesc'             => __( 'Review candidate files with no detected reference before you keep or trash them.', 'media-purge' ),
 					'recoveryDesc'            => __( 'Files you previously trashed. Restore them if needed, or delete permanently.', 'media-purge' ),
 					'settingsDesc'            => __( 'Configure how Media Purge works for your site.', 'media-purge' ),
-					'duplicatesDesc'          => __( 'Groups of identical files wasting disk space.', 'media-purge' ),
+					'duplicatesDesc'          => __( 'Review attachment records with matching file hashes from your last scan.', 'media-purge' ),
 					/* How it works steps */
 					'howItWorks'              => __( 'How It Works', 'media-purge' ),
 					'step1Title'              => __( 'Scan', 'media-purge' ),
@@ -478,6 +486,10 @@ class WPMP_Admin {
 					<button class="wpmp-tab" role="tab" aria-selected="false" data-tab="scanner">
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
 						<?php esc_html_e( 'Scanner', 'media-purge' ); ?>
+					</button>
+					<button class="wpmp-tab" role="tab" aria-selected="false" data-tab="duplicates">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+						<?php esc_html_e( 'Duplicates', 'media-purge' ); ?>
 					</button>
 					<button class="wpmp-tab" role="tab" aria-selected="false" data-tab="storage">
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 0 0 1 1h3m10-11l2 2m-2-2v10a1 1 0 0 0-1 1h-3m-6 0a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1m-3 0h6"/></svg>

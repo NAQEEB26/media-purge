@@ -63,6 +63,10 @@ class WPMP_Cron {
 				continue;
 			}
 
+			if ( WPMP_Scanner::shares_attached_path( $attachment_id ) ) {
+				continue;
+			}
+
 			$result = wp_delete_attachment( $attachment_id, true );
 			if ( $result && ! is_wp_error( $result ) && ! get_post( $attachment_id ) ) {
 				$wpdb->delete( $table, array( 'attachment_id' => $attachment_id, 'status' => 'trashed' ), array( '%d', '%s' ) );

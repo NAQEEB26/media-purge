@@ -161,6 +161,7 @@
     loadTabContent: function () {
       if (currentTab === 'dashboard') wpmp.loadDashboard();
       else if (currentTab === 'scanner') wpmp.loadScanner(false);
+      else if (currentTab === 'duplicates') wpmp.loadDuplicates(1);
       else if (currentTab === 'storage') wpmp.loadStorage();
       else if (currentTab === 'recovery') wpmp.loadRecovery();
       else if (currentTab === 'settings') wpmp.loadSettings();
@@ -968,6 +969,60 @@
     /* ================================================================
      * FOLDERS TAB (Pro-gated, matches JSX FoldersTab)
      * ================================================================ */
+    loadDuplicates: function (page) {
+      var $ph = $('.wpmp-duplicates-placeholder');
+      var location = 'media/duplicates?page=' + page + '&per_page=20';
+      wpmp.api(location).then(function (data) {
+        if (currentTab !== 'duplicates') return;
+        var groups = data.groups || [];
+        var list = groups.map(function (group) {
+          var rows = (group.items || []).map(function (item) {
+            var status = item.status === 'whitelisted' ? (s.duplicateKept || 'Kept by user')
+              : (item.status === 'unused' ? (s.duplicateCandidate || 'No reference found') : (s.duplicateUsed || 'Reference detected or protected'));
+            var thumb = item.thumbnail_url
+              ? '<img src="' + wpmp.esc(item.thumbnail_url) + '" alt="" loading="lazy" style="width:44px;height:44px;object-fit:cover;border-radius:6px">'
+              : icon('file',18);
+            return '<div class="wpmp-recovery-row">' +
+              '<div class="wpmp-recovery-thumb">' + thumb + '</div>' +
+              '<div class="wpmp-recovery-info"><div class="wpmp-recovery-name">' + wpmp.esc(item.filename || 'file') + '</div>' +
+              '<div class="wpmp-recovery-meta">' + wpmp.formatBytes(item.file_size) + ' · ' + wpmp.esc(status) + '</div>' +
+              wpmp.previewLink(item) + '</div></div>';
+          }).join('');
+          return '<div class="wpmp-card" style="padding:16px;margin:0 0 12px">' +
+            '<h3 style="margin:0 0 10px">' + wpmp.esc(group.count) + ' ' + wpmp.esc(s.duplicateRecords || 'matching attachment records') + '</h3>' +
+            (group.shared_path ? '<p>' + wpmp.esc(s.duplicateShared || 'Some attachments share a recorded file path. Do not delete them as separate copies.') + '</p>' : '') +
+            rows + '</div>';
+        }).join('');
+        var pages = Number(data.total_pages || 0);
+        var total = Number(data.total_groups || 0);
+        var html = '<div class="wpmp-duplicates wpmp-fade-up">' +
+          '<div class="wpmp-page-title-row"><div><h1>' + wpmp.esc(s.duplicates || 'Duplicates') + '</h1>' +
+          '<div class="wpmp-page-subtitle">' + wpmp.esc(s.duplicatesDesc || 'Review matching hashes from your last scan.') + '</div></div>' +
+          '<button type="button" class="wpmp-btn-primary wpmp-duplicate-review">' + wpmp.esc(s.duplicateReview || 'Open Scanner') + '</button></div>' +
+          '<p>' + wpmp.esc(s.duplicateWarning || 'Matching files are not necessarily safe to delete. Review references before cleaning.') + '</p>' +
+          (groups.length ? '<h2>' + wpmp.esc((s.dupGroupsFound || '%d duplicate groups found').replace('%d',total)) + '</h2>' + list
+            : '<div class="wpmp-card" style="padding:24px;text-align:center"><h3>' + wpmp.esc(s.noDupesTitle || 'No Duplicates Found') + '</h3><p>' + wpmp.esc(s.duplicateScanFirst || 'Run a scan to find exact duplicates.') + '</p></div>') +
+          (pages > 1 ? '<div style="display:flex;align-items:center;justify-content:center;gap:12px">' +
+            '<button type="button" class="wpmp-btn-ghost wpmp-dup-page" data-page="' + (page-1) + '"' + (page <= 1 ? ' disabled' : '') + '>' + wpmp.esc(s.prev || 'Previous') + '</button>' +
+            '<span>' + page + ' / ' + pages + '</span>' +
+            '<button type="button" class="wpmp-btn-ghost wpmp-dup-page" data-page="' + (page+1) + '"' + (page >= pages ? ' disabled' : '') + '>' + wpmp.esc(s.next || 'Next') + '</button></div>' : '') +
+          '</div>';
+        if ($ph.length) { $ph.replaceWith(html); } else { $('.wpmp-duplicates').replaceWith(html); }
+        $(document).off('.wpmpDuplicates');
+        $(document).on('click.wpmpDuplicates','.wpmp-dup-page',function () {
+          var nextPage = Number($(this).data('page'));
+          if (nextPage >= 1 && nextPage <= pages) wpmp.loadDuplicates(nextPage);
+        });
+        $(document).on('click.wpmpDuplicates','.wpmp-duplicate-review',function () {
+          $('.wpmp-tab[data-tab="scanner"]').trigger('click');
+        });
+      }).catch(function (err) {
+        if (currentTab === 'duplicates') {
+          ($ph.length ? $ph : $('.wpmp-duplicates')).replaceWith('<p class="wpmp-error">' + wpmp.esc(err.message) + '</p>');
+        }
+      });
+    },
+
     loadRecovery: function () {
       var recoveryPage = 1;
 
