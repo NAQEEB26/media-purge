@@ -42,6 +42,14 @@ jobs:
           unzip -Z1 media-purge.zip | grep -Fx 'media-purge/vendor/autoload.php'
           unzip -Z1 media-purge.zip | grep -Fx 'media-purge/includes/class-wpmp-uninstaller.php'
           if unzip -Z1 media-purge.zip | grep -Fx 'media-purge/uninstall.php'; then exit 1; fi
+      - name: Prepare installable staging artifact
+        run: unzip -q media-purge.zip -d "$RUNNER_TEMP/wpmp-package"
+      - name: Upload staging package
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-purge-staging
+          path: ${{ runner.temp }}/wpmp-package/
+          if-no-files-found: error
       - name: Test on disposable WordPress installation
         run: bash scripts/smoke-wordpress.sh
       - name: Preserve test package

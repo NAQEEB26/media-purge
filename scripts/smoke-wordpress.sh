@@ -14,6 +14,9 @@ wp core download --version=6.9 --quiet
 wp config create --dbname=wpmp_test --dbuser=wpmp_ci --dbpass=ci-only-password --dbhost=127.0.0.1:3306 --quiet
 wp core install --url=http://media-purge.test --title="Media Purge CI" --admin_user=ci-admin --admin_password="$(openssl rand -hex 16)" --admin_email=ci@example.test --skip-email --quiet
 
+# Use an administrator for plugin lifecycle hooks, matching wp-admin.
+wp() { php "$wpcli" --path="$stage/wp" --user=ci-admin "$@"; }
+
 # Test an upgrade from the currently published version.
 wp plugin install media-purge --version=1.4.8 --activate
 before="$(wp option get wpmp_settings)"
