@@ -40,4 +40,5 @@ wp eval 'global $wpdb; if ( false !== get_option("wpmp_settings") || $wpdb->get_
 # Fresh installation should recreate the plugin data and load the same SDK.
 wp plugin install "$root/media-purge.zip" --activate
 wp eval 'if ( ! is_object(wpmp_fs()) || ! get_option("wpmp_db_version") ) { throw new RuntimeException("Fresh install failed"); }'
+wp eval-file "$root/scripts/smoke-media.php"
 printf 'Disposable WordPress smoke tests passed.\n'
