@@ -21,8 +21,8 @@ Media Purge keeps the cleanup in four clear steps:
 
 1. **Scan** - a read-only pass over post content, post meta (including featured images and WooCommerce product galleries), widgets, theme Customizer uploads, Gutenberg and classic content, and Elementor data (image widgets, background images and gallery elements).
 2. **Review** - every result shows file size and a **Used In** list with links, so you can check a file before you remove it.
-3. **Trash** - selected files move to the plugin's own internal trash, not a permanent delete.
-4. **Restore** - trashed files stay recoverable for 30 days by default (adjustable), with one-click restore from the Recovery tab.
+3. **Trash** - selected files move to WordPress trash and appear in Media Purge Recovery; they are not permanently deleted at this step.
+4. **Restore** - restore trashed files from the Recovery tab before automatic or manual permanent deletion. Media Purge defaults to 30 days; WordPress trash settings may expire files sooner.
 
 **Free to use.** Scan, review, trash, restore, CSV export and the duplicate viewer are free. There are no scan limits and no file caps. A paid tier with advanced automation is planned; those features are marked "Coming Soon" inside the plugin. Core cleanup (scan -> review -> trash -> restore) will stay free.
 
@@ -35,7 +35,7 @@ Lists media with no detected reference in the places the scanner reads. Results 
 Each item shows where it is used (for example, Featured Image on "About Us", or an Elementor image widget on "Home") with a link to edit that content.
 
 **Safe trash and recovery**
-Files go to an internal trash first. They remain recoverable for 30 days by default; you can change the retention period in Settings. Permanent deletion happens only when you choose it, or when retention ends.
+Files move to WordPress trash first and appear in Recovery. Rescanning preserves recovery records. Trash is retained according to your Media Purge settings (30 days by default), subject to WordPress trash cleanup. Trashing does not free disk space; permanent deletion is a separate operation.
 
 **Duplicate image finder (view)**
 Groups files that are byte-for-byte identical using MD5 hashing, regardless of filename, and shows storage wasted by each group. One-click duplicate merge is planned for a future release ("Coming Soon").
@@ -113,13 +113,13 @@ Media Purge includes the Freemius WordPress SDK as the foundation for optional u
 Yes. Media Purge is a free media cleaner for the WordPress Media Library. It finds unused media, shows where each file is used, moves selected files to a recoverable trash, and lists exact duplicate images. There are no scan limits on the free version.
 
 = How do I find unused media or delete unused images in WordPress? =
-Install Media Purge, open **Media -> Media Purge**, and run a scan. Review each result's **Used In** list, then trash files you no longer need. Keep a backup before you permanently delete anything. Trashed files stay restorable for 30 days by default.
+Install Media Purge, open **Media -> Media Purge**, and run a scan. Open the original file preview, review the scan coverage and any candidate you plan to trash, then keep or trash the files. Back up your site first. Restore before the Media Purge or WordPress trash retention period ends.
 
 = Will it permanently delete my files? =
-Not automatically, and not until you choose to. Files move to the plugin's internal trash first. They stay there for 30 days by default (adjustable in Settings) and can be restored from the **Recovery** tab. Permanent deletion happens only when you click "Delete Permanently" or when the retention period ends.
+Scanning does not delete media. Selected files move to WordPress trash and can be restored from the **Recovery** tab before the configured retention period or WordPress trash cleanup expires. Permanent deletion can happen automatically after retention, manually through Recovery, or through WordPress trash cleanup.
 
 = Is it safe on live sites? =
-The scanner is read-only. It never moves, modifies or deletes anything while scanning, and nothing changes until you click Trash. As with any cleanup, keep a recent backup before you permanently delete files.
+Scanning does not modify or delete media. The results are candidates based on supported reference sources, not proof that every file is unused. Dynamic content, custom integrations, and unsupported data may have references the scanner cannot detect. Keep uncertain files, back up your site and test cleanup on staging before using it on a live site.
 
 = Does the free version read Elementor data? =
 Yes. The free scan reads Elementor image widgets, background images and gallery elements, along with post content, post meta, WooCommerce galleries, widgets and Customizer uploads. For other page builders, check Used In by hand and use the Whitelist for files you know are required.

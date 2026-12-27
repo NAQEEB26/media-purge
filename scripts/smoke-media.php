@@ -32,6 +32,9 @@ global $wpdb;
 $used = wpmp_ci_attachment( 'fixture-in-use' );
 $unused = wpmp_ci_attachment( 'fixture-unattached' );
 $protected = wpmp_ci_attachment( 'fixture-protected' );
+$blocked = wpmp_ci_attachment( 'fixture-blocked' );
+$external = wpmp_ci_attachment( 'fixture-external-restore' );
+$to_delete = wpmp_ci_attachment( 'fixture-delete' );
 $file = get_attached_file( $unused );
 $post = wp_insert_post( array(
 	'post_title' => 'Synthetic reference',
@@ -56,11 +59,59 @@ $duplicates = wpmp_ci_rest( 'GET', '/media/duplicates' );
 wpmp_ci_assert( $duplicates->get_status() === 200 && $duplicates->get_data()['total_groups'] >= 1, 'Duplicate detection unavailable' );
 $whitelist = wpmp_ci_rest( 'POST', '/media/whitelist', array( $protected ) );
 wpmp_ci_assert( $whitelist->get_status() === 200 && $status( $protected ) === 'whitelisted', 'Whitelist failed' );
-$trashed = wpmp_ci_rest( 'POST', '/media/trash', array( $used, $unused, $protected ) );
+$coverage = wpmp_ci_rest( 'GET', '/scan/status' )->get_data()['coverage'];
+wpmp_ci_assert( $coverage['skip_recent'] === false && is_array( $coverage['builders'] ), 'Scan coverage does not reflect configuration' );
+$unused_items = wpmp_ci_rest( 'GET', '/media/unused' )->get_data()['items'];
+$preview_items = array_values( array_filter( $unused_items, static function( $item ) use ( $unused ) { return (int) $item['attachment_id'] === $unused; } ) );
+wpmp_ci_assert( count( $preview_items ) === 1 && ! empty( $preview_items[0]['preview_url'] ), 'Full-size preview URL missing' );
+
+// Reproduce the legacy duplicate-whitelist problem.
+$wpdb->insert( $table, array( 'attachment_id' => $protected, 'file_path' => get_attached_file( $protected ), 'status' => 'whitelisted' ) );
+wpmp_ci_rest( 'POST', '/media/whitelist', array( $protected ) );
+$block_trash = static function( $result, $post ) use ( $blocked ) {
+	return (int) $post->ID === $blocked ? false : $result;
+};
+add_filter( 'pre_trash_post', $block_trash, 10, 2 );
+$trashed = wpmp_ci_rest( 'POST', '/media/trash', array( $used, $unused, $protected, $blocked ) );
+remove_filter( 'pre_trash_post', $block_trash, 10 );
+wpmp_ci_assert( $status( $blocked ) === 'unused' && get_post_status( $blocked ) !== 'trash', 'Blocked trash was counted as success' );
+wpmp_ci_assert( $trashed->get_data()['trashed_ids'] === array( $unused ) && $trashed->get_data()['saved'] === 0 && $trashed->get_data()['skipped'] === 3, 'Trash result accounting is incorrect' );
 wpmp_ci_assert( $trashed->get_status() === 200 && $trashed->get_data()['trashed'] === 1, 'Trash selection or protection failed' );
 wpmp_ci_assert( get_post_status( $used ) !== 'trash' && get_post_status( $protected ) !== 'trash', 'Protected media moved to trash' );
 wpmp_ci_assert( get_post_status( $unused ) === 'trash' && is_file( $file ), 'Trash was not reversible' );
+WPMP_Scanner::run();
+wpmp_ci_assert( $status( $unused ) === 'trashed', 'Rescan erased the recovery ledger' );
+wpmp_ci_assert( (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE attachment_id = %d AND status = 'whitelisted'", $protected ) ) === 1, 'Rescan duplicated whitelist rows' );
+$recovery = wpmp_ci_rest( 'GET', '/media/trashed' )->get_data();
+wpmp_ci_assert( $recovery['total'] === 1 && (int) $recovery['items'][0]['attachment_id'] === $unused, 'Recovery list lost the trashed attachment' );
+$block_restore = static function( $result, $post ) use ( $unused ) {
+	return (int) $post->ID === $unused ? false : $result;
+};
+add_filter( 'pre_untrash_post', $block_restore, 10, 2 );
+wpmp_ci_assert( wpmp_ci_rest( 'POST', '/media/restore', array( $unused ) )->get_status() === 409 && $status( $unused ) === 'trashed', 'Blocked restore erased the recovery record' );
+remove_filter( 'pre_untrash_post', $block_restore, 10 );
 $restored = wpmp_ci_rest( 'POST', '/media/restore', array( $unused ) );
 wpmp_ci_assert( $restored->get_status() === 200 && $restored->get_data()['restored'] === 1, 'Restore failed' );
 wpmp_ci_assert( get_post_status( $unused ) !== 'trash' && is_file( $file ), 'Restored attachment or original file missing' );
-echo "Synthetic media scan, duplicate detection, permission, whitelist, trash and restore tests passed.\n";
+wpmp_ci_assert( $status( $unused ) === null, 'Restored attachment remains a stale cleanup candidate' );
+
+// A row from the plugin must never authorize deletion of externally restored media.
+wpmp_ci_assert( wpmp_ci_rest( 'POST', '/media/trash', array( $external, $to_delete ) )->get_data()['trashed'] === 2, 'Could not create trash fixtures' );
+wpmp_ci_assert( (bool) wp_untrash_post( $external ), 'External restoration fixture failed' );
+$old = wp_date( 'Y-m-d H:i:s', time() - 60 * DAY_IN_SECONDS );
+$wpdb->update( $table, array( 'trashed_date' => $old ), array( 'attachment_id' => $external ) );
+$wpdb->update( $table, array( 'trashed_date' => $old ), array( 'attachment_id' => $to_delete ) );
+wpmp_ci_assert( wpmp_ci_rest( 'POST', '/media/delete', array( $external ) )->get_status() === 409, 'Stale row authorized permanent deletion' );
+WPMP_Cron::purge_old_trash();
+wpmp_ci_assert( get_post( $external ) && get_post_status( $to_delete ) === 'trash', 'Cron deleted restored or recently re-trashed media' );
+$block_delete = static function( $result, $post ) use ( $to_delete ) {
+	return (int) $post->ID === $to_delete ? false : $result;
+};
+add_filter( 'pre_delete_attachment', $block_delete, 10, 2 );
+wpmp_ci_assert( wpmp_ci_rest( 'POST', '/media/delete', array( $to_delete ) )->get_status() === 409 && $status( $to_delete ) === 'trashed', 'Failed permanent delete removed recovery record' );
+remove_filter( 'pre_delete_attachment', $block_delete, 10 );
+$deleted = wpmp_ci_rest( 'POST', '/media/delete', array( $to_delete ) );
+wpmp_ci_assert( $deleted->get_status() === 200 && $deleted->get_data()['deleted'] === 1 && ! get_post( $to_delete ), 'Explicit deletion of actual trash failed' );
+WPMP_Scanner::run();
+wpmp_ci_assert( $status( $external ) === 'unused' && get_post( $external ), 'Rescan did not reconcile external restoration' );
+echo "Synthetic media scan, coverage, preview, duplicates, permissions, repeated whitelist, trash-rescan-restore, failure handling and stale deletion protection tests passed.\n";
