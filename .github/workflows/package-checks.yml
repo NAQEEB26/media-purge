@@ -35,8 +35,10 @@ jobs:
           php -l media-purge.php
           php -l scripts/smoke-media.php
           php -l scripts/smoke-compatibility.php
-      - name: JavaScript syntax check
-        run: node --check assets/js/admin.js
+      - name: JavaScript syntax and admin boot scope checks
+        run: |
+          node --check assets/js/admin.js
+          node scripts/smoke-admin-boot.js
       - name: Build test ZIP
         run: bash scripts/build-plugin.sh
       - name: Validate package

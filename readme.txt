@@ -149,9 +149,9 @@ On deactivation, scheduled events are cleared and plugin tables are kept, so you
 * Improved: Free scan and review now show current coverage, original-file previews, a read-only detected usage/protected view, CSV export and exact duplicate groups.
 * Fixed: Trash and recovery records are preserved on rescan, operations report actual outcomes, and restored attachments require a new scan before cleanup.
 * Fixed: Shared physical file paths are protected from Media Purge cleanup. Backup and manual review remain essential.
-* Improved: Storage estimates distinguish review candidates from verified savings and keep recoverable trash in the file-type breakdown.
+* Improved: Storage estimates distinguish review candidates from verified savings, separate the live Media Library count from indexed scan records, and keep recoverable trash in the file-type breakdown.
 * Fixed: Restore All and Empty Trash include all paginated recovery records; Settings and onboarding correctly support disabling Media Purge auto-purge. WordPress trash expiry still applies.
-* Improved: Settings and About show available free features without inactive premium controls. Optional Freemius connection and privacy disclosure; no account is required for free cleanup.
+* Improved: Settings and About show available free features without inactive premium controls. Optional Freemius connection and privacy disclosure; no account is required for free cleanup. Setup wizard opens only on the Media Purge dashboard, not over the consent screen.
 * Compatibility: Tested on WordPress 7.2.
 
 = 1.4.8 =

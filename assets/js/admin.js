@@ -1693,7 +1693,9 @@
   };
 
   $(document).ready(function () {
-    if (typeof wpmpAdmin !== 'undefined') {
+    // Freemius can render its consent page at the same WordPress admin URL.
+    // Only initialize our dashboard (including its setup wizard) on our own view.
+    if (typeof wpmpAdmin !== 'undefined' && $('#wpmp-root').length) {
       wpmp.init();
     }
   });
