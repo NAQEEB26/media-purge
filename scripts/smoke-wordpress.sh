@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Disposable CI smoke test. Never run against a production WordPress database.
+set -Eeuo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true ]] || { echo 'CI-only test'; exit 1; }
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+wpcli="$stage/wp-cli.phar"
+curl --fail --silent --show-error --location --retry 3 'https://github.com/wp-cli/wp-cli/releases/download/v3.0.1/wp-cli-3.0.1.phar' -o "$wpcli"
+printf '%s  %s\n' '9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161' "$wpcli" | sha256sum -c -
+mkdir "$stage/wp"
+wp() { php "$wpcli" --path="$stage/wp" "$@"; }
+wp core download --version=6.9 --quiet
+wp config create --dbname=wpmp_test --dbuser=wpmp_ci --dbpass=ci-only-password --dbhost=127.0.0.1:3306 --quiet
+wp core install --url=http://media-purge.test --title="Media Purge CI" --admin_user=ci-admin --admin_password="$(openssl rand -hex 16)" --admin_email=ci@example.test --skip-email --quiet
+
+# Test an upgrade from the currently published version.
+wp plugin install media-purge --version=1.4.8 --activate
+before="$(wp option get wpmp_settings)"
+wp config set WP_HTTP_BLOCK_EXTERNAL true --raw
+wp plugin install "$root/media-purge.zip" --force
+if ! wp plugin is-active media-purge; then wp plugin activate media-purge; fi
+test "$(wp option get wpmp_settings)" = "$before"
+wp eval 'if ( ! function_exists("wpmp_fs") || ! is_object(wpmp_fs()) ) { throw new RuntimeException("Freemius initialization failed"); }'
+wp eval 'if ( ! get_option("wpmp_db_version") ) { throw new RuntimeException("Media Purge database missing"); }'
+wp plugin deactivate media-purge
+wp plugin activate media-purge
+test "$(wp option get wpmp_settings)" = "$before"
+
+# Uninstall must clean plugin data even without Freemius opt-in/network access.
+wp plugin uninstall media-purge --deactivate
+wp eval 'global $wpdb; if ( false !== get_option("wpmp_settings") || $wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $wpdb->esc_like($wpdb->prefix . "wpmp_scan_results"))) ) { throw new RuntimeException("Uninstall cleanup did not run"); }'
+
+# Fresh installation should recreate the plugin data and load the same SDK.
+wp plugin install "$root/media-purge.zip" --activate
+wp eval 'if ( ! is_object(wpmp_fs()) || ! get_option("wpmp_db_version") ) { throw new RuntimeException("Fresh install failed"); }'
+printf 'Disposable WordPress smoke tests passed.\n'
