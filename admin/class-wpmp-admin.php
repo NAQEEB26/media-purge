@@ -45,7 +45,7 @@ class WPMP_Admin {
 	 * @param string $hook Current admin page hook.
 	 */
 	public function enqueue_assets( $hook ) {
-		if ( false === strpos( $hook, self::MENU_SLUG ) ) {
+		if ( $hook !== 'media_page_' . self::MENU_SLUG ) {
 			return;
 		}
 
@@ -356,8 +356,8 @@ class WPMP_Admin {
 					'aboutFreeRecovery' => __( 'Trash selected files, restore before expiry, or keep files excluded', 'media-purge' ),
 					'aboutFreeDuplicates' => __( 'View exact duplicate groups without automatic deletion', 'media-purge' ),
 					'aboutFreeExport' => __( 'CSV export, storage overview and largest files', 'media-purge' ),
-					'aboutProTitle' => __( 'Future optional Pro edition', 'media-purge' ),
-					'aboutProDesc' => __( 'We plan to offer deeper reference scanning for complex sites and filesystem audits as optional professional tools. Pro is not available yet. The existing free cleanup workflow and integrations remain free.', 'media-purge' ),
+					'aboutProTitle' => __( 'Optional Pro edition', 'media-purge' ),
+					'aboutProDesc' => __( 'Free covers your Media Library cleanup. Pro adds an audit of files outside the Media Library, supported ACF media references and private recovery for eligible reviewed images. Use Compare Free & Pro to see if it fits your site.', 'media-purge' ),
 					'aboutPrivacyTitle' => __( 'Privacy and optional connection', 'media-purge' ),
 					'aboutPrivacyLink' => __( 'Freemius privacy policy', 'media-purge' ),
 					'viewUsed' => __( 'View detected usage / protected files', 'media-purge' ),
@@ -525,7 +525,8 @@ class WPMP_Admin {
 					</button>
 				</nav>
 				<div class="wpmp-header-actions">
-					<button class="wpmp-help-btn" type="button" onclick="window.open('https://getmediapurge.com/docs','_blank')">
+					<?php wpmp_commercial_header_link(); ?>
+					<button class="wpmp-help-btn" type="button" onclick="window.open('https://getmediapurge.com/how-it-works/','_blank')">
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
 						<?php esc_html_e( 'Help', 'media-purge' ); ?>
 					</button>
@@ -539,16 +540,17 @@ class WPMP_Admin {
 					</div>
 				</div>
 			</div>
+			<?php wpmp_commercial_navigation(); ?>
 			<div class="wpmp-footer">
 				<span>
 					MediaPurge v<?php echo esc_html( WPMP_VERSION ); ?>
 					&middot;
-					<a href="https://getmediapurge.com/docs" target="_blank" rel="noopener"><?php esc_html_e( 'Documentation', 'media-purge' ); ?></a>
+					<a href="https://getmediapurge.com/how-it-works/" target="_blank" rel="noopener"><?php esc_html_e( 'Documentation', 'media-purge' ); ?></a>
 					&middot;
 					<a href="https://wordpress.org/support/plugin/media-purge/" target="_blank" rel="noopener"><?php esc_html_e( 'Support', 'media-purge' ); ?></a>
 				</span>
 				<span>
-				<?php esc_html_e( 'Free edition', 'media-purge' ); ?>
+				<?php echo wpmp_fs() && wpmp_fs()->is_premium() && wpmp_fs()->can_use_premium_code() ? esc_html__('Pro edition','media-purge') : esc_html__('Free edition','media-purge'); ?>
 				</span>
 			</div>
 			<div class="wpmp-toast-wrap" id="wpmp-toast-wrap"></div>

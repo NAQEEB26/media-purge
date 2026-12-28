@@ -1,11 +1,11 @@
 === Media Purge - Unused Media Cleaner & Duplicate Finder ===
-Contributors: naqeeb026
+Contributors: naqeeb026, freemius
 Donate link: https://getmediapurge.com/
 Tags: unused images, media cleaner, media library, duplicate images, cleanup
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.0
+Stable tag: 1.6.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -88,7 +88,7 @@ Recognized references in detected Divi, WPBakery, Beaver Builder and common cust
 * [Media Cleaner alternative](https://getmediapurge.com/media-cleaner-alternative/)
 
 = Optional external service: Freemius =
-Media Purge includes the Freemius WordPress SDK as the foundation for optional usage analytics and future licensing. The free cleanup tools work without an account. When the SDK offers to connect, you can skip it; scanning, review, trash, restore, duplicate viewing and CSV export remain available without opting in. If you consent, the information described on the consent screen may be shared with Freemius (e.g. site and account details, the plugin version and environment information) for usage analytics and product administration. Media Purge does not send media files or scan results to Freemius. See [Freemius Privacy Policy](https://freemius.com/privacy/) and [Freemius Terms](https://freemius.com/terms/).
+Media Purge includes the Freemius WordPress SDK as the foundation for optional usage analytics and Pro license management. The free cleanup tools work without an account. When the SDK offers to connect, you can skip it; scanning, review, trash, restore, duplicate viewing and CSV export remain available without opting in. If you consent, the information described on the consent screen may be shared with Freemius (e.g. site and account details, the plugin version and environment information) for usage analytics and product administration. Media Purge does not send media files or scan results to Freemius. See [Freemius Privacy Policy](https://freemius.com/privacy/) and [Freemius Terms](https://freemius.com/terms/).
 
 == Installation ==
 
@@ -144,6 +144,10 @@ On deactivation, scheduled events are cleared and plugin tables are kept, so you
 4. Recovery tab - trashed files with one-click restore and bulk restore or delete.
 
 == Changelog ==
+
+= 1.6.2 =
+* Clarified Free and optional Pro tools. Existing Free scanning, previews, cleanup, recovery and integrations remain free.
+* Added the Free/Pro comparison and fixed documentation links.
 
 = 1.5.0 =
 * Improved: Free scan and review now show current coverage, original-file previews, a read-only detected usage/protected view, CSV export and exact duplicate groups.
