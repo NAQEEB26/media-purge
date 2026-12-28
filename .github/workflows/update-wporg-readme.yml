@@ -1,0 +1,28 @@
+name: Update WordPress.org readme
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+      - name: Validate Free metadata
+        run: |
+          grep -Eq "'is_premium'[[:space:]]*=>[[:space:]]*false," media-purge.php
+          test ! -d premium
+          header=$(sed -n 's/^ \* Version:[[:space:]]*//p' media-purge.php | tr -d '[:space:]')
+          stable=$(sed -n 's/^Stable tag:[[:space:]]*//p' readme.txt | tr -d '[:space:]')
+          test "$header" = "$stable"
+      - name: Update readme only
+        uses: 10up/action-wordpress-plugin-asset-update@2480306f6f693672726d08b5917ea114cb2825f7 # 2.2.0
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+          SLUG: media-purge
+          SKIP_ASSETS: true
+          IGNORE_OTHER_FILES: true

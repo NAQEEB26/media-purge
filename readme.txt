@@ -24,7 +24,7 @@ Media Purge keeps the cleanup in four clear steps:
 3. **Trash** - selected files move to WordPress trash and appear in Media Purge Recovery; they are not permanently deleted at this step.
 4. **Restore** - restore trashed files from the Recovery tab before automatic or manual permanent deletion. Media Purge defaults to 30 days; WordPress trash settings may expire files sooner.
 
-**Free to use.** Scan, review, trash, restore, CSV export and the duplicate viewer are free. There are no scan limits and no file caps. Core cleanup and existing integrations will stay free. Optional professional tools for deeper integration coverage and filesystem audits are planned, but no paid version is available yet.
+**Free to use.** Scan, review, trash, restore, CSV export and the duplicate viewer are free. There are no scan limits and no file caps. Core cleanup and existing integrations will stay free. Optional Media Purge Pro adds a deeper review of standard local uploads, supported ACF image and file fields, and recovery for eligible reviewed local images on supported hosting. Free cleanup remains fully available without buying Pro. [Compare Free and Pro](https://getmediapurge.com/pricing/).
 
 = What Media Purge does =
 
