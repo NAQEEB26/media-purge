@@ -8,7 +8,13 @@ test -f vendor/freemius/wordpress-sdk/start.php
 
 # Do not package an unreleased premium build for public distribution.
 grep -Eq "'is_premium'[[:space:]]*=>[[:space:]]*false," media-purge.php
-grep -Eq "'has_paid_plans'[[:space:]]*=>[[:space:]]*false," media-purge.php
+# Free may advertise an optional paid edition, but must never include premium implementation.
+grep -Eq "'has_paid_plans'[[:space:]]*=>[[:space:]]*(false|true)," media-purge.php
+test ! -d premium
+if grep -Eq "premium/includes/|premium/assets/" media-purge.php; then
+  echo "Premium implementation reference in the Free package."
+  exit 1
+fi
 
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
