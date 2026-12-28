@@ -50,7 +50,13 @@ jobs:
           test -f vendor/autoload.php
           test -f vendor/freemius/wordpress-sdk/start.php
           grep -Eq "'is_premium'[[:space:]]*=>[[:space:]]*false," media-purge.php
-          grep -Eq "'has_paid_plans'[[:space:]]*=>[[:space:]]*false," media-purge.php
+          # Free may advertise an optional paid edition, but must never include premium implementation.
+          grep -Eq "'has_paid_plans'[[:space:]]*=>[[:space:]]*(false|true)," media-purge.php
+          test ! -d premium
+          if grep -Eq "premium/includes/|premium/assets/" media-purge.php; then
+            echo "Premium implementation reference in the Free package."
+            exit 1
+          fi
 
       - name: Deploy
         uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # 2.3.0
